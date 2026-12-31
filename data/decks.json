@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "id": "deck_vocabulary",
+    "title": "vocabulary",
+    "description": "100 câu hỏi trắc nghiệm điền từ (ID 101–200).",
+    "file": "vocabulary.csv"
+  }
+]
