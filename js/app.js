@@ -296,7 +296,7 @@ function renderHome() {
             : deckType === 'reading'
               ? `<span class="chip chip-accent">Đọc hiểu${passages.length > 1 ? ` · ${passages.length} đoạn` : ''}</span>`
               : deckType === 'cloze'
-                ? `<span class="chip chip-accent">Đoạn văn Cloze</span>`
+                ? `<span class="chip chip-accent">Đoạn văn Cloze${passages.length > 1 ? ` · ${passages.length} bài` : ''}</span>`
                 : `<span class="chip">Điền từ</span>`;
 
         const adminActions = state.adminMode
@@ -745,15 +745,15 @@ function isHintShowingForQuestion(q, showFeedback) {
   return false;
 }
 
-function scrollPassageToHighlight() {
+function scrollPassageToHighlight(selector = 'mark.evidence-highlight') {
   const bodyEl = $('passageBody');
-  const mark = bodyEl.querySelector('mark.evidence-highlight');
-  if (!mark) return;
+  const target = bodyEl.querySelector(selector);
+  if (!target) return;
 
-  const markRect = mark.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
   const bodyRect = bodyEl.getBoundingClientRect();
-  const relativeTop = markRect.top - bodyRect.top + bodyEl.scrollTop;
-  const targetScroll = Math.max(0, relativeTop - bodyEl.clientHeight * 0.35);
+  const relativeTop = targetRect.top - bodyRect.top + bodyEl.scrollTop;
+  const targetScroll = Math.max(0, relativeTop - bodyEl.clientHeight * 0.38);
   bodyEl.scrollTo({ top: targetScroll, behavior: 'smooth' });
 }
 
@@ -810,19 +810,32 @@ function renderQuiz() {
   const hasPassage = isSign || Boolean((q.passage || '').trim());
   const isCloze = !isSign && hasPassage && (q.kind === 'cloze' || hasNumberedClozeBlanks(q.passage));
   const isReading = hasPassage && !isCloze;
-  const hintActive = isReading && isHintShowingForQuestion(q, showFeedback);
+  const hasClozeHint = isCloze && Boolean((q.hint || '').trim());
+  const canShowHint = isReading || hasClozeHint;
+  const hintActive = canShowHint && isHintShowingForQuestion(q, showFeedback);
 
   const hintBtn = $('toggleHintBtn');
-  if (isReading) {
+  if (canShowHint) {
     hintBtn.classList.remove('hidden');
     hintBtn.classList.toggle('active', hintActive);
     $('toggleHintText').textContent = hintActive
       ? 'Đang hiện gợi ý'
       : isSign
         ? 'Gợi ý biển báo'
-        : 'Gợi ý đoạn văn';
+        : isCloze
+          ? 'Gợi ý ngữ pháp'
+          : 'Gợi ý đoạn văn';
   } else {
     hintBtn.classList.add('hidden');
+  }
+
+  // Cloze grammar hint strip right below question prompt
+  const clozeHintBanner = $('clozeHintBanner');
+  if (hasClozeHint && hintActive) {
+    $('clozeHintText').textContent = q.hint;
+    clozeHintBanner.classList.remove('hidden');
+  } else {
+    clozeHintBanner.classList.add('hidden');
   }
 
   const workspaceEl = $('quizWorkspace');
@@ -845,7 +858,9 @@ function renderQuiz() {
     $('passageBadge').textContent = isSign
       ? `Biển báo · Câu #${q.sourceId || idx + 1}`
       : isCloze
-        ? 'Đoạn văn Cloze'
+        ? passageGroups.length > 1 && groupIdx >= 0
+          ? `Đoạn văn Cloze · Bài ${groupIdx + 1} / ${passageGroups.length}`
+          : 'Đoạn văn Cloze'
         : passageGroups.length > 1 && groupIdx >= 0
           ? `Đoạn văn ${groupIdx + 1} / ${passageGroups.length}`
           : 'Đoạn văn đọc hiểu';
@@ -863,9 +878,12 @@ function renderQuiz() {
       const snippets = hintActive ? resolveEvidenceSnippets(q) : [];
       bodyEl.innerHTML = renderSignCard(q, snippets);
     } else if (isCloze) {
+      const prevScroll = bodyEl.scrollTop;
       const blankValues = {};
       for (const item of session.questions) {
         if (!item.blankNumber) continue;
+        const itemKey = item.passageId || `${item.passageTitle || ''}::${(item.passage || '').slice(0, 120)}`;
+        if (itemKey !== currentKey) continue;
         const itemStatus = session.getQuestionStatus(item);
         if (itemStatus.answered) {
           const chosenText = item.options[itemStatus.selected];
@@ -877,6 +895,11 @@ function renderQuiz() {
         }
       }
       bodyEl.innerHTML = renderPassageWithBlanks(q.passage, q.blankNumber, blankValues);
+      if (switchedPassage) {
+        bodyEl.scrollTop = 0;
+      } else {
+        bodyEl.scrollTop = prevScroll;
+      }
     } else {
       const prevScroll = bodyEl.scrollTop;
       const snippets = hintActive ? resolveEvidenceSnippets(q) : [];
@@ -895,8 +918,10 @@ function renderQuiz() {
 
     state.lastRenderedPassageKey = currentKey;
     applyPassageVisualState();
-    if (hintActive && !isSign) {
-      requestAnimationFrame(scrollPassageToHighlight);
+    if (isCloze) {
+      requestAnimationFrame(() => scrollPassageToHighlight('.blank-slot.is-active-blank'));
+    } else if (hintActive && !isSign) {
+      requestAnimationFrame(() => scrollPassageToHighlight('mark.evidence-highlight'));
     }
   } else {
     passageCard.classList.add('hidden');

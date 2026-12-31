@@ -308,6 +308,12 @@
 
               <div id="questionSentence" class="question-sentence"></div>
 
+              <!-- Optional Cloze Grammar Hint Strip -->
+              <div id="clozeHintBanner" class="cloze-hint-banner hidden" aria-live="polite">
+                <span class="note-pill">Gợi ý</span>
+                <span id="clozeHintText"></span>
+              </div>
+
               <!-- Multiple Choice Options -->
               <div id="optionsGrid" class="options-grid" role="radiogroup" aria-label="Các lựa chọn đáp án"></div>
 
@@ -710,7 +716,7 @@
     })();
   </script>
   <script type="module">
-    import('./js/app.js?v=202608').catch(function (err) {
+    import('./js/app.js?v=202609').catch(function (err) {
       var banner = document.getElementById('bootErrorBanner');
       if (banner) {
         var msg = (err && err.message) ? err.message : String(err);

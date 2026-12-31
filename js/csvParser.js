@@ -191,6 +191,7 @@ export function parseExamCsv(rawText) {
   let activePassageTitle = '';
   let activePassageId = '';
   let passageCounter = 0;
+  let blankSeqInPassage = 0;
   const passageCacheById = new Map();
 
   for (let r = 1; r < rows.length; r++) {
@@ -200,7 +201,10 @@ export function parseExamCsv(rawText) {
     if (normalizeHeader(sentence) === 'question' && normalizeHeader(cells[colA]) === 'option_a') {
       continue;
     }
-    const rawPassageCell = colPassage >= 0 ? (cells[colPassage] || '').trim().replace(/^\[Summary\]\s*/i, '') : '';
+    const rawPassageCell =
+      colPassage >= 0
+        ? (cells[colPassage] || '').trim().replace(/^\[(?:Summary|Paraphrased passage)\]\s*/i, '')
+        : '';
     const rawTitleCell = colPassageTitle >= 0 ? (cells[colPassageTitle] || '').trim() : '';
     const rawPassageIdCell = colPassageId >= 0 ? (cells[colPassageId] || '').trim() : '';
     const rawImageCell = colImage >= 0 ? (cells[colImage] || '').trim() : '';
@@ -221,6 +225,7 @@ export function parseExamCsv(rawText) {
         const normalizedPassage = rawPassageCell.replace(/\\n/g, '\n');
         if (normalizedPassage !== activePassage) {
           passageCounter++;
+          blankSeqInPassage = 0;
           activePassage = normalizedPassage;
           activePassageTitle = rawTitleCell || `Đoạn văn ${passageCounter}`;
           activePassageId = rawPassageIdCell || `p_${passageCounter}`;
@@ -269,6 +274,12 @@ export function parseExamCsv(rawText) {
 
     const hasPassage = Boolean(activePassage) || isSignRow;
     const isCloze = !isSignRow && hasPassage && hasNumberedClozeBlanks(activePassage);
+    let clozeBlankNum = null;
+    if (isCloze) {
+      blankSeqInPassage++;
+      const explicitBlankMatch = sentence.match(/(?:blank|chỗ\s*trống|ô\s*trống)\s*\(?(\d{1,2})\)?/i);
+      clozeBlankNum = explicitBlankMatch ? Number(explicitBlankMatch[1]) : blankSeqInPassage;
+    }
 
     questions.push({
       id: generateId('q'),
@@ -294,7 +305,7 @@ export function parseExamCsv(rawText) {
               passage: activePassage,
               passageTitle: activePassageTitle,
               passageId: activePassageId,
-              ...(isCloze ? { blankNumber: parsedNum } : {}),
+              ...(isCloze ? { blankNumber: clozeBlankNum } : {}),
             }
           : { kind: 'fill' }),
     });

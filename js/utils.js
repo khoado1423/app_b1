@@ -346,33 +346,40 @@ export function renderSentenceWithBlank(sentence, { selectedText = null, stateCl
  * and showing already-selected answers for other blanks.
  */
 export function renderPassageWithBlanks(passage, activeBlankNum, blankValues = {}) {
-  const regex = /(?:\((\d+)\)\s*_{2,}|_{2,}\s*\((\d+)\)|\((\d+)\)\s*\.{3,}|\[(\d+)\]\s*_{0,}|\((\d+)\))/g;
-  let result = '';
-  let lastIndex = 0;
-  let match;
+  const paragraphs = splitParagraphs(passage);
+  if (paragraphs.length === 0) return '';
 
-  while ((match = regex.exec(passage)) !== null) {
-    const num = Number(match[1] || match[2] || match[3] || match[4] || match[5]);
-    result += escapeHtml(passage.slice(lastIndex, match.index));
+  return paragraphs
+    .map((para) => {
+      const regex = /(?:\((\d+)\)\s*_{2,}|_{2,}\s*\((\d+)\)|\((\d+)\)\s*\.{3,}|\[(\d+)\]\s*_{0,})/g;
+      let result = '';
+      let lastIndex = 0;
+      let match;
 
-    const entry = blankValues[num];
-    const isActive = num === activeBlankNum;
+      while ((match = regex.exec(para)) !== null) {
+        const num = Number(match[1] || match[2] || match[3] || match[4]);
+        result += escapeHtml(para.slice(lastIndex, match.index));
 
-    if (isActive) {
-      const text = entry?.text ? escapeHtml(entry.text) : `(${num}) _____`;
-      const emptyClass = entry?.text ? '' : 'empty';
-      const stateClass = entry?.stateClass || '';
-      result += `<span class="blank-slot ${emptyClass} ${stateClass}">${text}</span>`;
-    } else if (entry?.text) {
-      const stateClass = entry.stateClass || 'is-inactive';
-      result += `<span class="blank-slot ${stateClass}">(${num}) ${escapeHtml(entry.text)}</span>`;
-    } else {
-      result += `<span class="blank-slot is-inactive">(${num}) ___</span>`;
-    }
+        const entry = blankValues[num];
+        const isActive = num === activeBlankNum;
 
-    lastIndex = regex.lastIndex;
-  }
+        if (isActive) {
+          const text = entry?.text ? `(${num}) ${escapeHtml(entry.text)}` : `(${num}) _____`;
+          const emptyClass = entry?.text ? '' : 'empty';
+          const stateClass = entry?.stateClass || '';
+          result += `<span class="blank-slot is-active-blank ${emptyClass} ${stateClass}">${text}</span>`;
+        } else if (entry?.text) {
+          const stateClass = entry.stateClass || 'is-inactive';
+          result += `<span class="blank-slot ${stateClass}">(${num}) ${escapeHtml(entry.text)}</span>`;
+        } else {
+          result += `<span class="blank-slot is-inactive">(${num}) ___</span>`;
+        }
 
-  result += escapeHtml(passage.slice(lastIndex));
-  return result.replace(/\n+/g, '<br><br>');
+        lastIndex = regex.lastIndex;
+      }
+
+      result += escapeHtml(para.slice(lastIndex));
+      return `<p class="reading-para">${result}</p>`;
+    })
+    .join('');
 }

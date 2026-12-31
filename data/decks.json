@@ -1,5 +1,11 @@
 [
   {
+    "id": "deck_b1_cloze_passages",
+    "title": "B1 Cloze Text — Đọc điền từ (Bài 3, 5, 12, 17)",
+    "description": "4 bài Cloze Text (Finding Gold, History of Shoes, Alexander Graham Bell, Sweden's Ice Hotel) · 40 chỗ trống.",
+    "file": "b1_cloze_passages.csv"
+  },
+  {
     "id": "deck_b1_reading_passages",
     "title": "B1 Reading Passages — Đọc hiểu đoạn văn (4 đoạn · 20 câu)",
     "description": "4 đoạn văn đọc hiểu B1 (Mandy Jones, Ana Ronson, Coasteering, Great Ocean Road) · 20 câu có đáp án & giải thích.",
