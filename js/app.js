@@ -787,8 +787,18 @@ function renderQuiz() {
   $('quizModeBadge').textContent = session.mode === 'instant' ? 'Chế độ: Xem đáp án ngay' : 'Chế độ: Kiểm tra';
   $('quizProgressFill').style.width = `${((idx + 1) / session.total) * 100}%`;
 
-  const sourceSuffix = q.sourceId && String(q.sourceId) !== String(idx + 1) ? ` · #${q.sourceId}` : '';
-  $('questionNumberLabel').textContent = `Câu ${idx + 1}${sourceSuffix}`;
+  // Reading Comprehension, Cloze Passage, OR Sign / Notice Card Pane
+  const isSign = q.kind === 'sign' || Boolean((q.image || '').trim());
+  const hasPassage = isSign || Boolean((q.passage || '').trim());
+  const isCloze = !isSign && hasPassage && (q.kind === 'cloze' || hasNumberedClozeBlanks(q.passage));
+
+  if (isCloze && q.blankNumber) {
+    const labelSuffix = q.sourceId ? ` · ${q.sourceId}` : '';
+    $('questionNumberLabel').textContent = `Chỗ trống (${q.blankNumber})${labelSuffix}`;
+  } else {
+    const sourceSuffix = q.sourceId && String(q.sourceId) !== String(idx + 1) ? ` · #${q.sourceId}` : '';
+    $('questionNumberLabel').textContent = `Câu ${idx + 1}${sourceSuffix}`;
+  }
 
   const statusTag = $('questionStatusTag');
   statusTag.className = 'status-tag hidden';
@@ -804,11 +814,6 @@ function renderQuiz() {
       statusTag.className = 'status-tag wrong';
     }
   }
-
-  // Reading Comprehension, Cloze Passage, OR Sign / Notice Card Pane
-  const isSign = q.kind === 'sign' || Boolean((q.image || '').trim());
-  const hasPassage = isSign || Boolean((q.passage || '').trim());
-  const isCloze = !isSign && hasPassage && (q.kind === 'cloze' || hasNumberedClozeBlanks(q.passage));
   const isReading = hasPassage && !isCloze;
   const hasClozeHint = isCloze && Boolean((q.hint || '').trim());
   const canShowHint = isReading || hasClozeHint;
