@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Blankly — Luyện tập điền từ Tiếng Anh</title>
+  <meta name="description" content="Ứng dụng web tối giản giúp học và luyện tập Tiếng Anh dạng chọn đáp án điền vào chỗ trống từ file đề CSV và PDF." />
+  <meta name="theme-color" content="#faf9f6" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Blankly" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <link rel="apple-touch-icon" href="assets/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Minimalist Header -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button id="brandBtn" class="brand" type="button" aria-label="Về trang chủ">
+          <span class="brand-mark" aria-hidden="true">
+            <span class="brand-blank"></span>
+          </span>
+          <span class="brand-name">Blankly</span>
+          <span class="brand-tag">English</span>
+        </button>
+
+        <nav class="topbar-actions" aria-label="Điều hướng chính">
+          <button id="navHomeBtn" class="btn btn-ghost btn-sm hidden" type="button">
+            ← Thư viện đề
+          </button>
+          <button id="shareAppBtn" class="icon-btn" type="button" aria-label="Chia sẻ link web cho bạn bè" title="Chia sẻ link web">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="18" cy="5" r="3"></circle>
+              <circle cx="6" cy="12" r="3"></circle>
+              <circle cx="18" cy="19" r="3"></circle>
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+            </svg>
+          </button>
+          <button id="themeToggleBtn" class="icon-btn" type="button" aria-label="Chuyển giao diện sáng/tối" title="Giao diện sáng / tối">
+            <svg id="iconMoon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+            <svg id="iconSun" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line>
+              <line x1="21" y1="12" x2="23" y2="12"></line>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Main Dynamic View Container -->
+    <main class="main-container">
+      <!-- VIEW 1: HOME & LIBRARY -->
+      <section id="viewHome" class="view">
+        <div class="hero">
+          <h1 class="hero-title">Luyện tập điền từ Tiếng Anh</h1>
+          <p class="hero-subtitle">
+            Tải lên file đề <strong>CSV</strong> hoặc <strong>PDF</strong> để luyện tập trắc nghiệm điền vào chỗ trống, hoặc bắt đầu ngay với các bộ đề mẫu.
+          </p>
+        </div>
+
+        <!-- CSV / PDF Upload Dropzone -->
+        <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Tải lên file đề CSV hoặc PDF">
+          <input id="pdfFileInput" type="file" accept=".csv,text/csv,.pdf,application/pdf,.txt,text/plain" class="sr-only" />
+          <div class="dropzone-icon" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="12" y1="18" x2="12" y2="12"></line>
+              <polyline points="9 15 12 12 15 15"></polyline>
+            </svg>
+          </div>
+          <div class="dropzone-text">
+            <strong>Kéo thả file CSV hoặc PDF vào đây</strong> hoặc <span class="link-accent">chọn từ máy</span>
+          </div>
+          <p class="dropzone-hint">Khuyên dùng .CSV (<code>ID, Question, Option_A..D, Correct_Answer, Note</code>) • Hỗ trợ cả .PDF &amp; .TXT</p>
+          <div id="uploadSpinner" class="upload-loading hidden" aria-live="polite">
+            <span class="spinner"></span>
+            <span id="uploadStatusText">Đang đọc nội dung file...</span>
+          </div>
+        </div>
+
+        <div class="quick-links">
+          <button id="openPasteModalBtn" class="text-btn" type="button">
+            Dán văn bản đề
+          </button>
+          <span class="dot-sep" aria-hidden="true">·</span>
+          <button id="downloadSampleCsvBtn" class="text-btn" type="button">
+            Tải file CSV mẫu
+          </button>
+          <span class="dot-sep" aria-hidden="true">·</span>
+          <button id="downloadSamplePdfBtn" class="text-btn" type="button">
+            Tải file PDF mẫu
+          </button>
+        </div>
+
+        <!-- Practice Decks Library -->
+        <div class="section-block">
+          <div class="section-header">
+            <h2 class="section-title">Bộ đề của bạn</h2>
+            <span id="deckCountBadge" class="muted-count"></span>
+          </div>
+          <div id="deckList" class="deck-grid"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: PDF IMPORT REVIEW & CONFIG -->
+      <section id="viewImport" class="view hidden">
+        <div class="import-header">
+          <div>
+            <span class="eyebrow">Kiểm tra đề trước khi làm</span>
+            <h1 class="page-title">Xem trước câu hỏi đã tách</h1>
+          </div>
+          <button id="cancelImportBtn" class="btn btn-ghost" type="button">Hủy</button>
+        </div>
+
+        <div class="card import-config-card">
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="importDeckTitle" class="form-label">Tên bộ đề</label>
+              <input id="importDeckTitle" type="text" class="input" placeholder="Ví dụ: Đề luyện B1 — Unit 1" />
+            </div>
+            <div class="form-group">
+              <label for="importQuizMode" class="form-label">Chế độ làm bài</label>
+              <select id="importQuizMode" class="input">
+                <option value="instant">Xem đáp án ngay sau mỗi câu</option>
+                <option value="exam">Chấm điểm khi nộp bài</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="import-stats-bar">
+            <div class="stat-pill">
+              <span class="stat-dot stat-dot-indigo"></span>
+              <span id="importTotalCount">0 câu hỏi</span>
+            </div>
+            <div class="stat-pill">
+              <span class="stat-dot stat-dot-green"></span>
+              <span id="importKeyCount">0 có sẵn đáp án</span>
+            </div>
+            <div id="importNoteStat" class="stat-pill hidden">
+              <span class="stat-dot stat-dot-amber"></span>
+              <span id="importNoteCount">0 có ghi chú</span>
+            </div>
+            <button id="toggleKeyInputBtn" class="text-btn ml-auto" type="button">
+              + Nhập nhanh bảng đáp án
+            </button>
+            <button id="toggleRawTextBtn" class="text-btn" type="button">
+              Xem văn bản gốc
+            </button>
+          </div>
+
+          <div id="importFilterBar" class="import-filter-bar hidden">
+            <div class="filter-tabs">
+              <button id="importFilterAllBtn" class="filter-tab active" type="button">Tất cả</button>
+              <button id="importFilterNotedBtn" class="filter-tab" type="button">Có ghi chú</button>
+              <button id="importFilterNoKeyBtn" class="filter-tab" type="button">Thiếu đáp án</button>
+            </div>
+          </div>
+
+          <!-- Quick Answer Key Paste Box -->
+          <div id="quickKeyPanel" class="sub-panel hidden">
+            <label for="quickKeyInput" class="form-label">
+              Dán nhanh chuỗi đáp án (VD: <code>1B 2A 3C 4D</code> hoặc <code>1. B, 2. A, 3. C</code>)
+            </label>
+            <div class="inline-action-row">
+              <input id="quickKeyInput" type="text" class="input flex-1" placeholder="1B 2A 3C 4D 5A..." />
+              <button id="applyQuickKeyBtn" class="btn btn-secondary" type="button">Áp dụng</button>
+            </div>
+          </div>
+
+          <!-- Raw Extracted Text Panel -->
+          <div id="rawTextPanel" class="sub-panel hidden">
+            <label for="rawPdfText" class="form-label">
+              Văn bản trích xuất từ PDF (có thể chỉnh sửa rồi nhấn "Phân tích lại")
+            </label>
+            <textarea id="rawPdfText" class="textarea" rows="8"></textarea>
+            <div class="panel-footer">
+              <button id="reparseRawBtn" class="btn btn-secondary btn-sm" type="button">Phân tích lại câu hỏi</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Parsed Questions Preview List -->
+        <div id="importPreviewList" class="preview-list"></div>
+
+        <!-- Sticky Bottom Action Bar -->
+        <div class="import-footer">
+          <div class="import-footer-left">
+            <button id="addManualQuestionBtn" class="btn btn-ghost" type="button">+ Thêm câu hỏi</button>
+            <button id="exportDraftCsvBtn" class="btn btn-ghost" type="button">Xuất CSV</button>
+          </div>
+          <div class="import-footer-right">
+            <button id="saveOnlyBtn" class="btn btn-secondary" type="button">Lưu vào thư viện</button>
+            <button id="saveAndStartBtn" class="btn btn-primary" type="button">Lưu &amp; Bắt đầu luyện tập →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: PRACTICE / QUIZ WORKSPACE -->
+      <section id="viewQuiz" class="view hidden">
+        <!-- Quiz Top Bar -->
+        <div class="quiz-header">
+          <div class="quiz-meta">
+            <span id="quizDeckName" class="quiz-deck-name"></span>
+            <span id="quizCounter" class="quiz-counter">Câu 1 / 10</span>
+          </div>
+          <div class="quiz-controls">
+            <button id="quizModeBadge" class="mode-pill" type="button" title="Chuyển chế độ luyện tập / kiểm tra"></button>
+            <button id="finishQuizBtn" class="btn btn-ghost btn-sm" type="button">Nộp bài</button>
+          </div>
+        </div>
+
+        <!-- Progress Track -->
+        <div class="progress-track" aria-hidden="true">
+          <div id="quizProgressFill" class="progress-fill"></div>
+        </div>
+
+        <!-- Optional Cloze Reading Passage -->
+        <article id="passageCard" class="card passage-card hidden">
+          <div class="passage-header">
+            <span class="eyebrow">Đoạn văn đọc hiểu</span>
+            <button id="togglePassageBtn" class="text-btn" type="button">Thu gọn</button>
+          </div>
+          <div id="passageBody" class="passage-body"></div>
+        </article>
+
+        <!-- Main Question Card -->
+        <article class="card question-card">
+          <div class="question-top-row">
+            <span id="questionNumberLabel" class="question-badge">Câu 1</span>
+            <span id="questionStatusTag" class="status-tag hidden"></span>
+          </div>
+
+          <div id="questionSentence" class="question-sentence"></div>
+
+          <!-- Multiple Choice Options -->
+          <div id="optionsGrid" class="options-grid" role="radiogroup" aria-label="Các lựa chọn đáp án"></div>
+
+          <!-- Feedback & Explanation Box -->
+          <div id="feedbackBox" class="feedback-box hidden" aria-live="polite">
+            <div class="feedback-header">
+              <strong id="feedbackTitle"></strong>
+              <button id="setKeyInlineBtn" class="text-btn hidden" type="button">Lưu lựa chọn này làm đáp án đúng</button>
+            </div>
+            <p id="feedbackDetail" class="feedback-detail"></p>
+          </div>
+        </article>
+
+        <!-- Navigation Controls -->
+        <div class="quiz-nav">
+          <button id="prevQuestionBtn" class="btn btn-secondary" type="button">← Câu trước</button>
+          <div id="questionDots" class="question-dots" aria-label="Danh sách câu hỏi"></div>
+          <button id="nextQuestionBtn" class="btn btn-primary" type="button">Câu tiếp theo →</button>
+        </div>
+
+        <p class="keyboard-hint">
+          Phím tắt: <kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>D</kbd> chọn đáp án · <kbd>←</kbd> <kbd>→</kbd> chuyển câu · <kbd>Enter</kbd> tiếp tục
+        </p>
+      </section>
+
+      <!-- VIEW 4: RESULT & REVIEW -->
+      <section id="viewResult" class="view hidden">
+        <div class="card result-hero">
+          <div class="score-ring-wrap">
+            <svg class="score-ring" viewBox="0 0 120 120" width="120" height="120">
+              <circle class="score-ring-bg" cx="60" cy="60" r="52"></circle>
+              <circle id="scoreRingFill" class="score-ring-fill" cx="60" cy="60" r="52" stroke-dasharray="326.73" stroke-dashoffset="326.73"></circle>
+            </svg>
+            <div class="score-ring-label">
+              <span id="resultPercent" class="score-percent">0%</span>
+              <span class="score-caption">Chính xác</span>
+            </div>
+          </div>
+
+          <h1 id="resultHeadline" class="result-headline">Hoàn thành bài luyện tập</h1>
+          <p id="resultSummaryText" class="result-sub"></p>
+
+          <div class="result-stats">
+            <div class="result-stat">
+              <span class="result-stat-value text-green" id="statCorrect">0</span>
+              <span class="result-stat-label">Đúng</span>
+            </div>
+            <div class="result-stat">
+              <span class="result-stat-value text-red" id="statWrong">0</span>
+              <span class="result-stat-label">Sai</span>
+            </div>
+            <div class="result-stat">
+              <span class="result-stat-value" id="statUnanswered">0</span>
+              <span class="result-stat-label">Chưa trả lời / Chưa có đáp án</span>
+            </div>
+            <div class="result-stat">
+              <span class="result-stat-value" id="statTime">0:00</span>
+              <span class="result-stat-label">Thời gian</span>
+            </div>
+          </div>
+
+          <div class="result-actions">
+            <button id="retryWrongBtn" class="btn btn-primary hidden" type="button">Làm lại các câu sai</button>
+            <button id="retryAllBtn" class="btn btn-secondary" type="button">Làm lại toàn bộ</button>
+            <button id="resultHomeBtn" class="btn btn-ghost" type="button">Về thư viện đề</button>
+          </div>
+        </div>
+
+        <!-- Detailed Review -->
+        <div class="section-block">
+          <div class="section-header">
+            <h2 class="section-title">Xem lại chi tiết</h2>
+            <div class="filter-tabs">
+              <button id="filterAllBtn" class="filter-tab active" type="button">Tất cả</button>
+              <button id="filterWrongBtn" class="filter-tab" type="button">Chỉ câu sai</button>
+            </div>
+          </div>
+          <div id="reviewList" class="review-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Paste Raw Text Modal -->
+  <div id="pasteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pasteModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="pasteModalTitle" class="modal-title">Dán nội dung đề Tiếng Anh</h2>
+        <button id="closePasteModalBtn" class="icon-btn" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <p class="modal-desc">
+        Dán đề trắc nghiệm điền vào chỗ trống (có đánh số 1, 2, 3... và các lựa chọn A, B, C, D). Bạn có thể kèm mục <code>ĐÁP ÁN</code> ở cuối.
+      </p>
+      <textarea id="pasteTextInput" class="textarea" rows="10" placeholder="1. She _____ to school every morning.&#10;A. go   B. goes   C. going   D. went&#10;&#10;2. If I _____ you, I would accept the offer.&#10;A. am   B. was   C. were   D. be&#10;&#10;ĐÁP ÁN&#10;1. B   2. C"></textarea>
+      <div class="modal-footer">
+        <button id="cancelPasteBtn" class="btn btn-ghost" type="button">Hủy</button>
+        <button id="confirmPasteBtn" class="btn btn-primary" type="button">Tách câu hỏi</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Practice Options Modal (for large decks / custom sessions) -->
+  <div id="practiceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="practiceModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="practiceModalTitle" class="modal-title">Tùy chọn luyện tập</h2>
+        <button id="closePracticeModalBtn" class="icon-btn" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <p id="practiceModalSubtitle" class="modal-desc"></p>
+
+      <div class="modal-form">
+        <div class="form-group">
+          <label for="practiceScopeSelect" class="form-label">Chọn phạm vi câu hỏi</label>
+          <select id="practiceScopeSelect" class="input"></select>
+        </div>
+
+        <div class="form-group">
+          <label for="practiceModeSelect" class="form-label">Chế độ làm bài</label>
+          <select id="practiceModeSelect" class="input">
+            <option value="instant">Xem đáp án ngay sau mỗi câu</option>
+            <option value="exam">Chế độ kiểm tra (chấm điểm khi nộp)</option>
+          </select>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="practiceShuffleCheck" type="checkbox" />
+          <span>Xáo trộn thứ tự câu hỏi</span>
+        </label>
+      </div>
+
+      <div class="modal-footer">
+        <button id="cancelPracticeModalBtn" class="btn btn-ghost" type="button">Hủy</button>
+        <button id="confirmPracticeModalBtn" class="btn btn-primary" type="button">Bắt đầu luyện tập →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

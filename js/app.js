@@ -1,0 +1,1350 @@
+/**
+ * Blankly — Main Application Controller
+ */
+
+import {
+  OPTION_LETTERS,
+  escapeHtml,
+  formatDuration,
+  generateId,
+  renderPassageWithBlanks,
+  renderSentenceWithBlank,
+} from './utils.js';
+import {
+  deleteDeck,
+  getDeckById,
+  getDecks,
+  getSavedTheme,
+  recordDeckAttempt,
+  saveDeck,
+  setSavedTheme,
+  syncSharedDecks,
+  updateQuestionKey,
+} from './storage.js';
+import { createSamplePdfBlob } from './sampleData.js';
+import { extractTextFromFile, parseExamText, parseQuickAnswerKey } from './pdfParser.js';
+import { createSampleCsvBlob, exportDeckToCsv, parseExamCsv } from './csvParser.js';
+import { QuizSession } from './quizEngine.js';
+
+const $ = (id) => document.getElementById(id);
+const CHUNK_SIZE = 20;
+const LARGE_DECK_THRESHOLD = 25;
+
+const state = {
+  view: 'home', // 'home' | 'import' | 'quiz' | 'result'
+  importDraft: null, // { title, source, rawText, questions, editingDeckId }
+  importFilter: 'all', // 'all' | 'noted' | 'no-key'
+  practiceModalDeckId: null,
+  session: null, // QuizSession instance
+  reviewFilter: 'all', // 'all' | 'wrong'
+  passageCollapsed: false,
+  toastTimer: null,
+};
+
+/* ==========================================================================
+   Helpers: Toast, Theme, Downloads, Shuffle
+   ========================================================================== */
+
+function showToast(message) {
+  const el = $('toast');
+  el.textContent = message;
+  el.classList.remove('hidden');
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => {
+    el.classList.add('hidden');
+  }, 3000);
+}
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  $('iconMoon').classList.toggle('hidden', theme === 'dark');
+  $('iconSun').classList.toggle('hidden', theme !== 'dark');
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', theme === 'dark' ? '#121210' : '#faf9f6');
+  }
+  setSavedTheme(theme);
+}
+
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function shuffleArray(items) {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function sanitizeFilename(name) {
+  return (name || 'blankly_deck')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_|_$/g, '') || 'blankly_deck';
+}
+
+/* ==========================================================================
+   View Switching
+   ========================================================================== */
+
+function switchView(viewName) {
+  state.view = viewName;
+  const views = {
+    home: $('viewHome'),
+    import: $('viewImport'),
+    quiz: $('viewQuiz'),
+    result: $('viewResult'),
+  };
+
+  Object.entries(views).forEach(([name, el]) => {
+    el.classList.toggle('hidden', name !== viewName);
+  });
+
+  $('navHomeBtn').classList.toggle('hidden', viewName === 'home');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/* ==========================================================================
+   VIEW 1: HOME / LIBRARY
+   ========================================================================== */
+
+function renderHome() {
+  const decks = getDecks();
+  $('deckCountBadge').textContent = `${decks.length} bộ đề`;
+  const listEl = $('deckList');
+
+  if (decks.length === 0) {
+    listEl.innerHTML = `<div class="empty-state">Chưa có bộ đề nào. Hãy tải lên file CSV hoặc PDF ở trên để bắt đầu.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = decks
+    .map((deck) => {
+      const qCount = deck.questions?.length || 0;
+      const keyedCount = (deck.questions || []).filter((q) => Number.isInteger(q.correctIndex)).length;
+      const best = deck.stats?.bestPercent;
+      const isCloze = deck.questions?.some((q) => q.passage);
+
+      return `
+        <article class="deck-card" data-deck-id="${escapeHtml(deck.id)}">
+          <div class="deck-card-top">
+            <div>
+              <h3 class="deck-title">${escapeHtml(deck.title)}</h3>
+              <p class="deck-desc">${escapeHtml(deck.description || `${qCount} câu hỏi điền từ trắc nghiệm`)}</p>
+            </div>
+          </div>
+
+          <div class="deck-badges">
+            <span class="chip">${qCount} câu</span>
+            ${isCloze ? `<span class="chip chip-accent">Đoạn văn Cloze</span>` : ''}
+            ${keyedCount === 0 ? `<span class="chip">Chưa có đáp án</span>` : ''}
+            ${best !== null && best !== undefined ? `<span class="chip chip-green">Cao nhất: ${best}%</span>` : ''}
+            ${deck.source ? `<span class="chip">${escapeHtml(deck.source)}</span>` : ''}
+          </div>
+
+          <div class="deck-card-footer">
+            <div class="deck-actions-left">
+              <button class="btn btn-ghost btn-sm" type="button" data-action="edit" data-id="${escapeHtml(deck.id)}">
+                Sửa
+              </button>
+              <button class="btn btn-ghost btn-sm" type="button" data-action="export" data-id="${escapeHtml(deck.id)}" title="Xuất bộ đề ra file CSV">
+                CSV
+              </button>
+              ${
+                !deck.builtin
+                  ? `<button class="btn btn-ghost btn-sm" type="button" data-action="delete" data-id="${escapeHtml(deck.id)}">Xóa</button>`
+                  : ''
+              }
+            </div>
+            <button class="btn btn-primary btn-sm" type="button" data-action="start" data-id="${escapeHtml(deck.id)}">
+              Luyện tập →
+            </button>
+          </div>
+        </article>
+      `;
+    })
+    .join('');
+}
+
+async function handleFileUpload(file) {
+  if (!file) return;
+  const isCsv = file.type === 'text/csv' || /\.csv$/i.test(file.name);
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  const isTxt = file.type === 'text/plain' || /\.txt$/i.test(file.name);
+
+  if (!isCsv && !isPdf && !isTxt) {
+    showToast('Vui lòng chọn file định dạng .CSV, .PDF hoặc .TXT');
+    return;
+  }
+
+  const spinner = $('uploadSpinner');
+  const statusText = $('uploadStatusText');
+  spinner.classList.remove('hidden');
+  statusText.textContent = isCsv ? 'Đang đọc file CSV...' : 'Đang đọc nội dung file...';
+
+  try {
+    const cleanTitle = file.name.replace(/\.(csv|pdf|txt)$/i, '').replace(/[_-]+/g, ' ').trim();
+
+    if (isCsv) {
+      const rawText = await file.text();
+      const parsed = parseExamCsv(rawText);
+
+      openImportReview({
+        title: cleanTitle || 'Bộ đề CSV mới',
+        source: 'CSV',
+        rawText,
+        questions: parsed.questions,
+        editingDeckId: null,
+      });
+
+      const noteMsg = parsed.notedCount > 0 ? ` (${parsed.notedCount} câu có ghi chú)` : '';
+      showToast(`Đã nạp chuẩn ${parsed.questions.length} câu hỏi từ CSV${noteMsg}.`);
+      return;
+    }
+
+    const rawText = await extractTextFromFile(file, (msg) => {
+      statusText.textContent = msg;
+    });
+    const parsed = parseExamText(rawText);
+
+    openImportReview({
+      title: cleanTitle || 'Bộ đề PDF mới',
+      source: isPdf ? 'PDF' : 'TXT',
+      rawText,
+      questions: parsed.questions,
+      editingDeckId: null,
+    });
+
+    if (parsed.questions.length === 0) {
+      showToast('Không tách được câu tự động — bạn có thể xem/chỉnh văn bản gốc.');
+      $('rawTextPanel').classList.remove('hidden');
+    } else {
+      showToast(`Đã nhận diện ${parsed.questions.length} câu hỏi từ file.`);
+    }
+  } catch (err) {
+    showToast(err.message || 'Không thể đọc file đã chọn.');
+  } finally {
+    spinner.classList.add('hidden');
+    $('pdfFileInput').value = '';
+  }
+}
+
+/* ==========================================================================
+   PRACTICE SETUP MODAL (Chunking & Shuffling for large CSV/PDF decks)
+   ========================================================================== */
+
+function openPracticeModal(deck) {
+  state.practiceModalDeckId = deck.id;
+  const total = deck.questions.length;
+  $('practiceModalTitle').textContent = deck.title;
+  $('practiceModalSubtitle').textContent = `Bộ đề có ${total} câu hỏi. Bạn có thể làm trọn bộ hoặc chia thành từng chặng ngắn để học hiệu quả hơn.`;
+
+  const scopeSelect = $('practiceScopeSelect');
+  const options = [`<option value="all">Toàn bộ (${total} câu)</option>`];
+
+  // Add 20-question chunks with original source IDs when available
+  for (let start = 0; start < total; start += CHUNK_SIZE) {
+    const end = Math.min(total, start + CHUNK_SIZE);
+    const firstQ = deck.questions[start];
+    const lastQ = deck.questions[end - 1];
+    const idRange =
+      firstQ?.sourceId && lastQ?.sourceId && (firstQ.sourceId !== String(start + 1) || lastQ.sourceId !== String(end))
+        ? ` · ID ${firstQ.sourceId}–${lastQ.sourceId}`
+        : '';
+    options.push(
+      `<option value="chunk:${start}:${end}">Chặng ${Math.floor(start / CHUNK_SIZE) + 1}: Câu ${start + 1}–${end}${idRange}</option>`
+    );
+  }
+
+  if (total > 15) options.push(`<option value="random:15">Ngẫu nhiên 15 câu</option>`);
+  if (total > 20) options.push(`<option value="random:20">Ngẫu nhiên 20 câu</option>`);
+  if (total > 30) options.push(`<option value="random:30">Ngẫu nhiên 30 câu</option>`);
+
+  scopeSelect.innerHTML = options.join('');
+  // Default to first chunk for very large decks (> 30 questions) so it feels approachable
+  scopeSelect.value = total > 30 ? `chunk:0:${Math.min(total, CHUNK_SIZE)}` : 'all';
+  $('practiceModeSelect').value = 'instant';
+  $('practiceShuffleCheck').checked = false;
+
+  $('practiceModal').classList.remove('hidden');
+}
+
+function closePracticeModal() {
+  state.practiceModalDeckId = null;
+  $('practiceModal').classList.add('hidden');
+}
+
+/* ==========================================================================
+   VIEW 2: IMPORT REVIEW & EDITOR
+   ========================================================================== */
+
+function openImportReview({ title, source, rawText = '', questions = [], editingDeckId = null }) {
+  state.importDraft = {
+    title,
+    source,
+    rawText,
+    questions: structuredClone(questions),
+    editingDeckId,
+  };
+  state.importFilter = 'all';
+
+  $('importDeckTitle').value = title;
+  $('rawPdfText').value = rawText;
+  $('quickKeyInput').value = '';
+  $('quickKeyPanel').classList.add('hidden');
+  $('rawTextPanel').classList.add('hidden');
+
+  renderImportPreview();
+  switchView('import');
+}
+
+function updateImportStats() {
+  const questions = state.importDraft?.questions || [];
+  const keyed = questions.filter((q) => Number.isInteger(q.correctIndex)).length;
+  const noted = questions.filter((q) => Boolean((q.note || '').trim())).length;
+  const missingKey = questions.length - keyed;
+
+  $('importTotalCount').textContent = `${questions.length} câu hỏi`;
+  $('importKeyCount').textContent = `${keyed} / ${questions.length} có sẵn đáp án`;
+
+  const noteStat = $('importNoteStat');
+  if (noted > 0) {
+    noteStat.classList.remove('hidden');
+    $('importNoteCount').textContent = `${noted} có ghi chú`;
+  } else {
+    noteStat.classList.add('hidden');
+  }
+
+  // Show filter bar when helpful (many questions, or some have notes/missing keys)
+  const filterBar = $('importFilterBar');
+  const showFilters = questions.length > 0 && (noted > 0 || missingKey > 0);
+  filterBar.classList.toggle('hidden', !showFilters);
+
+  $('importFilterAllBtn').textContent = `Tất cả (${questions.length})`;
+  $('importFilterNotedBtn').textContent = `Có ghi chú (${noted})`;
+  $('importFilterNoKeyBtn').textContent = `Thiếu đáp án (${missingKey})`;
+
+  $('importFilterAllBtn').classList.toggle('active', state.importFilter === 'all');
+  $('importFilterNotedBtn').classList.toggle('active', state.importFilter === 'noted');
+  $('importFilterNoKeyBtn').classList.toggle('active', state.importFilter === 'no-key');
+}
+
+function renderImportPreview() {
+  const questions = state.importDraft?.questions || [];
+  updateImportStats();
+  const container = $('importPreviewList');
+
+  if (questions.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        Chưa có câu hỏi nào được tách. Nhấn <strong>"Xem văn bản gốc"</strong> để kiểm tra định dạng, hoặc nhấn <strong>"+ Thêm câu hỏi"</strong>.
+      </div>
+    `;
+    return;
+  }
+
+  const visible = questions
+    .map((q, qIdx) => ({ q, qIdx }))
+    .filter(({ q }) => {
+      if (state.importFilter === 'noted') return Boolean((q.note || '').trim());
+      if (state.importFilter === 'no-key') return !Number.isInteger(q.correctIndex);
+      return true;
+    });
+
+  if (visible.length === 0) {
+    container.innerHTML = `<div class="empty-state">Không có câu hỏi nào khớp bộ lọc này.</div>`;
+    return;
+  }
+
+  container.innerHTML = visible
+    .map(({ q, qIdx }) => {
+      const optionsHtml = q.options
+        .map((opt, optIdx) => {
+          const letter = OPTION_LETTERS[optIdx] || '?';
+          const isCorrect = q.correctIndex === optIdx;
+          return `
+            <div class="preview-option-row">
+              <button
+                type="button"
+                class="key-toggle ${isCorrect ? 'is-correct' : ''}"
+                title="Chọn ${letter} làm đáp án đúng"
+                data-action="set-correct"
+                data-qidx="${qIdx}"
+                data-optidx="${optIdx}"
+              >${letter}</button>
+              <input
+                type="text"
+                class="preview-option-input"
+                value="${escapeHtml(opt)}"
+                data-field="option"
+                data-qidx="${qIdx}"
+                data-optidx="${optIdx}"
+                placeholder="Đáp án ${letter}"
+              />
+            </div>
+          `;
+        })
+        .join('');
+
+      const hasNote = Boolean((q.note || '').trim());
+      const sourceLabel = q.sourceId && String(q.sourceId) !== String(qIdx + 1) ? ` · #${escapeHtml(q.sourceId)}` : '';
+      const noteValue = q.note || q.explanation || '';
+
+      return `
+        <div class="preview-item ${hasNote ? 'has-note' : ''}" data-qidx="${qIdx}">
+          <div class="preview-item-header">
+            <span class="preview-item-title">
+              Câu ${qIdx + 1}${sourceLabel} ${q.passage ? '· Đoạn văn Cloze' : ''}
+              ${hasNote ? `<span class="note-pill">Ghi chú</span>` : ''}
+            </span>
+            <button type="button" class="text-btn" data-action="remove-question" data-qidx="${qIdx}">
+              Xóa câu
+            </button>
+          </div>
+          <input
+            type="text"
+            class="preview-sentence-input"
+            value="${escapeHtml(q.sentence)}"
+            data-field="sentence"
+            data-qidx="${qIdx}"
+            placeholder="Nhập câu có chỗ trống (VD: She _____ to school every day.)"
+          />
+          <div class="preview-options-grid">
+            ${optionsHtml}
+          </div>
+          <input
+            type="text"
+            class="preview-note-input"
+            value="${escapeHtml(noteValue)}"
+            data-field="note"
+            data-qidx="${qIdx}"
+            placeholder="Ghi chú / giải thích (tùy chọn)"
+          />
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function buildDeckFromDraft() {
+  if (!state.importDraft) return null;
+  const title = $('importDeckTitle').value.trim() || 'Bộ đề không tên';
+  const validQuestions = state.importDraft.questions
+    .map((q, idx) => ({
+      ...q,
+      id: q.id || generateId('q'),
+      sourceId: q.sourceId || String(q.number || idx + 1),
+      number: q.number || idx + 1,
+      sentence: (q.sentence || '').trim(),
+      options: q.options.map((o) => (o || '').trim()),
+      note: (q.note || '').trim(),
+      explanation: (q.explanation || q.note || '').trim(),
+    }))
+    .filter((q) => q.sentence && q.options.some(Boolean));
+
+  if (validQuestions.length === 0) {
+    showToast('Cần ít nhất 1 câu hỏi hợp lệ.');
+    return null;
+  }
+
+  const existing = state.importDraft.editingDeckId ? getDeckById(state.importDraft.editingDeckId) : null;
+  return {
+    id: existing?.id || generateId('deck'),
+    title,
+    description: `${validQuestions.length} câu hỏi điền từ trắc nghiệm`,
+    source: existing?.source || state.importDraft.source || 'PDF',
+    builtin: Boolean(existing?.builtin),
+    stats: existing?.stats || { attempts: 0, bestPercent: null, lastPracticedAt: null },
+    questions: validQuestions,
+  };
+}
+
+function persistImportDraft() {
+  const deck = buildDeckFromDraft();
+  if (!deck) return null;
+  saveDeck(deck);
+  return deck;
+}
+
+/* ==========================================================================
+   VIEW 3: QUIZ WORKSPACE
+   ========================================================================== */
+
+function startQuiz(deck, { mode = 'instant', subsetQuestions = null } = {}) {
+  if (!deck || !deck.questions?.length) {
+    showToast('Bộ đề này chưa có câu hỏi.');
+    return;
+  }
+
+  state.session = new QuizSession(deck, { mode, subsetQuestions });
+  state.passageCollapsed = false;
+  switchView('quiz');
+  renderQuiz();
+}
+
+function renderQuiz() {
+  const session = state.session;
+  if (!session) return;
+
+  const q = session.currentQuestion;
+  const idx = session.currentIndex;
+  const status = session.getQuestionStatus(q);
+  const showFeedback = session.mode === 'instant' && status.answered;
+
+  // Header & Progress
+  $('quizDeckName').textContent = session.deck.title;
+  $('quizCounter').textContent = `Câu ${idx + 1} / ${session.total}`;
+  $('quizModeBadge').textContent = session.mode === 'instant' ? 'Chế độ: Xem đáp án ngay' : 'Chế độ: Kiểm tra';
+  $('quizProgressFill').style.width = `${((idx + 1) / session.total) * 100}%`;
+
+  const sourceSuffix = q.sourceId && String(q.sourceId) !== String(idx + 1) ? ` · #${q.sourceId}` : '';
+  $('questionNumberLabel').textContent = `Câu ${idx + 1}${sourceSuffix}`;
+
+  // Status pill
+  const statusTag = $('questionStatusTag');
+  statusTag.className = 'status-tag hidden';
+  if (showFeedback) {
+    if (!status.hasKey) {
+      statusTag.textContent = 'Chưa có đáp án gốc';
+      statusTag.className = 'status-tag neutral';
+    } else if (status.isCorrect) {
+      statusTag.textContent = 'Chính xác';
+      statusTag.className = 'status-tag correct';
+    } else {
+      statusTag.textContent = 'Chưa đúng';
+      statusTag.className = 'status-tag wrong';
+    }
+  }
+
+  // Optional Cloze Passage
+  const passageCard = $('passageCard');
+  if (q.passage) {
+    passageCard.classList.remove('hidden');
+    const blankValues = {};
+    for (const item of session.questions) {
+      if (!item.blankNumber) continue;
+      const itemStatus = session.getQuestionStatus(item);
+      if (itemStatus.answered) {
+        const chosenText = item.options[itemStatus.selected];
+        let cls = '';
+        if (session.mode === 'instant' && itemStatus.hasKey) {
+          cls = itemStatus.isCorrect ? 'is-correct' : 'is-wrong';
+        }
+        blankValues[item.blankNumber] = { text: chosenText, stateClass: cls };
+      }
+    }
+    $('passageBody').innerHTML = renderPassageWithBlanks(q.passage, q.blankNumber, blankValues);
+    $('passageBody').classList.toggle('collapsed', state.passageCollapsed);
+    $('togglePassageBtn').textContent = state.passageCollapsed ? 'Mở rộng' : 'Thu gọn';
+  } else {
+    passageCard.classList.add('hidden');
+  }
+
+  // Interactive Sentence with Dynamic Blank Fill
+  let blankStateClass = '';
+  const blankSelectedText = status.answered ? q.options[status.selected] : null;
+  if (showFeedback && status.hasKey) {
+    blankStateClass = status.isCorrect ? 'is-correct' : 'is-wrong';
+  }
+  $('questionSentence').innerHTML = renderSentenceWithBlank(q.sentence, {
+    selectedText: blankSelectedText,
+    stateClass: blankStateClass,
+  });
+
+  // Options Grid
+  const isLocked = session.mode === 'instant' && status.answered && status.hasKey;
+  $('optionsGrid').innerHTML = q.options
+    .map((opt, optIdx) => {
+      const letter = OPTION_LETTERS[optIdx] || String(optIdx + 1);
+      const classes = ['option-btn'];
+
+      if (showFeedback && status.hasKey) {
+        if (optIdx === q.correctIndex) {
+          classes.push('correct');
+        } else if (optIdx === status.selected) {
+          classes.push('wrong');
+        }
+      } else if (optIdx === status.selected) {
+        classes.push('selected');
+      }
+
+      return `
+        <button
+          type="button"
+          class="${classes.join(' ')}"
+          data-opt-index="${optIdx}"
+          ${isLocked ? 'disabled' : ''}
+          role="radio"
+          aria-checked="${optIdx === status.selected}"
+        >
+          <span class="option-letter">${letter}</span>
+          <span class="option-text">${escapeHtml(opt)}</span>
+        </button>
+      `;
+    })
+    .join('');
+
+  // Feedback Box
+  const feedbackBox = $('feedbackBox');
+  const setKeyBtn = $('setKeyInlineBtn');
+  const detailText = q.explanation || q.note || '';
+
+  if (showFeedback) {
+    feedbackBox.classList.remove('hidden', 'correct', 'wrong');
+    setKeyBtn.classList.add('hidden');
+
+    if (!status.hasKey) {
+      $('feedbackTitle').textContent = `Bạn đã chọn ${OPTION_LETTERS[status.selected]}. ${q.options[status.selected]}`;
+      $('feedbackDetail').textContent =
+        detailText || 'Câu hỏi này chưa có đáp án gốc. Bạn có thể lưu lựa chọn này làm đáp án chuẩn nếu muốn.';
+      setKeyBtn.classList.remove('hidden');
+    } else if (status.isCorrect) {
+      feedbackBox.classList.add('correct');
+      $('feedbackTitle').textContent = 'Chính xác!';
+      $('feedbackDetail').textContent =
+        detailText || `Đáp án đúng là ${OPTION_LETTERS[q.correctIndex]}. ${q.options[q.correctIndex]}.`;
+    } else {
+      feedbackBox.classList.add('wrong');
+      $('feedbackTitle').textContent = `Đáp án đúng: ${OPTION_LETTERS[q.correctIndex]}. ${q.options[q.correctIndex]}`;
+      $('feedbackDetail').textContent =
+        detailText || 'Hãy đọc lại câu hoàn chỉnh sau khi điền từ đúng để ghi nhớ cấu trúc.';
+    }
+  } else {
+    feedbackBox.classList.add('hidden');
+  }
+
+  // Navigation buttons & dots
+  $('prevQuestionBtn').disabled = idx === 0;
+  const isLast = idx === session.total - 1;
+  $('nextQuestionBtn').textContent = isLast ? 'Xem kết quả →' : 'Câu tiếp theo →';
+
+  renderQuestionDots();
+}
+
+function renderQuestionDots() {
+  const session = state.session;
+  if (!session) return;
+
+  const total = session.total;
+  let indices = [];
+  if (total <= 18) {
+    indices = Array.from({ length: total }, (_, i) => i);
+  } else {
+    const start = Math.max(0, Math.min(total - 12, session.currentIndex - 5));
+    const end = Math.min(total, start + 12);
+    for (let i = start; i < end; i++) indices.push(i);
+  }
+
+  $('questionDots').innerHTML = indices
+    .map((i) => {
+      const q = session.questions[i];
+      const st = session.getQuestionStatus(q);
+      const cls = ['q-dot'];
+      if (i === session.currentIndex) {
+        cls.push('active');
+      } else if (st.answered) {
+        if (session.mode === 'instant' && st.hasKey) {
+          cls.push(st.isCorrect ? 'dot-correct' : 'dot-wrong');
+        } else {
+          cls.push('answered');
+        }
+      }
+      return `<button type="button" class="${cls.join(' ')}" data-dot-index="${i}">${i + 1}</button>`;
+    })
+    .join('');
+}
+
+function handleOptionPick(optIndex) {
+  const session = state.session;
+  if (!session) return;
+  if (optIndex < 0 || optIndex >= session.currentQuestion.options.length) return;
+
+  const changed = session.selectOption(optIndex);
+  if (changed) {
+    renderQuiz();
+  }
+}
+
+function finishQuizAndShowResult() {
+  const session = state.session;
+  if (!session) return;
+
+  const summary = session.finish();
+  recordDeckAttempt(session.deck.id, summary);
+  state.reviewFilter = 'all';
+
+  renderResult(summary);
+  switchView('result');
+}
+
+/* ==========================================================================
+   VIEW 4: RESULT & DETAILED REVIEW
+   ========================================================================== */
+
+function renderResult(summary) {
+  const circumference = 2 * Math.PI * 52;
+  const offset = circumference - (summary.percent / 100) * circumference;
+
+  $('scoreRingFill').style.strokeDashoffset = String(offset);
+  $('resultPercent').textContent = summary.gradedCount > 0 ? `${summary.percent}%` : '—';
+
+  let headline = 'Hoàn thành bài luyện tập';
+  if (summary.gradedCount === 0) {
+    headline = 'Đã hoàn thành luyện tập';
+  } else if (summary.percent >= 90) {
+    headline = 'Xuất sắc!';
+  } else if (summary.percent >= 70) {
+    headline = 'Làm rất tốt!';
+  } else if (summary.percent >= 50) {
+    headline = 'Khá ổn, tiếp tục phát huy!';
+  } else {
+    headline = 'Cần ôn lại thêm nhé!';
+  }
+
+  $('resultHeadline').textContent = headline;
+  $('resultSummaryText').textContent =
+    summary.gradedCount > 0
+      ? `Bạn trả lời đúng ${summary.correct} / ${summary.gradedCount} câu có đáp án trong "${state.session.deck.title}".`
+      : `Bạn đã đi qua ${summary.total} câu hỏi trong "${state.session.deck.title}".`;
+
+  $('statCorrect').textContent = String(summary.correct);
+  $('statWrong').textContent = String(summary.wrong);
+  $('statUnanswered').textContent = String(summary.unanswered);
+  $('statTime').textContent = formatDuration(summary.durationMs);
+
+  const retryWrongBtn = $('retryWrongBtn');
+  if (summary.wrongQuestions.length > 0) {
+    retryWrongBtn.classList.remove('hidden');
+    retryWrongBtn.textContent = `Làm lại ${summary.wrongQuestions.length} câu sai`;
+  } else {
+    retryWrongBtn.classList.add('hidden');
+  }
+
+  renderReviewList();
+}
+
+function renderReviewList() {
+  const session = state.session;
+  if (!session) return;
+
+  $('filterAllBtn').classList.toggle('active', state.reviewFilter === 'all');
+  $('filterWrongBtn').classList.toggle('active', state.reviewFilter === 'wrong');
+
+  const items = session.questions
+    .map((q, index) => ({ q, index, status: session.getQuestionStatus(q) }))
+    .filter(({ status }) => {
+      if (state.reviewFilter === 'wrong') {
+        return status.hasKey && (!status.answered || !status.isCorrect);
+      }
+      return true;
+    });
+
+  const container = $('reviewList');
+  if (items.length === 0) {
+    container.innerHTML = `<div class="empty-state">Không có câu sai nào — tuyệt vời!</div>`;
+    return;
+  }
+
+  container.innerHTML = items
+    .map(({ q, index, status }) => {
+      let cardClass = 'review-card';
+      let badgeHtml = `<span class="status-tag neutral">Chưa có đáp án gốc</span>`;
+
+      if (status.hasKey) {
+        if (status.isCorrect) {
+          cardClass += ' review-correct';
+          badgeHtml = `<span class="status-tag correct">Đúng</span>`;
+        } else {
+          cardClass += ' review-wrong';
+          badgeHtml = `<span class="status-tag wrong">${status.answered ? 'Sai' : 'Bỏ trống'}</span>`;
+        }
+      }
+
+      const filledText = status.hasKey
+        ? q.options[q.correctIndex]
+        : status.answered
+          ? q.options[status.selected]
+          : null;
+      const filledClass = status.hasKey ? 'is-correct' : '';
+
+      const userChoiceText = status.answered
+        ? `${OPTION_LETTERS[status.selected]}. ${escapeHtml(q.options[status.selected])}`
+        : 'Chưa chọn';
+      const correctText = status.hasKey
+        ? `${OPTION_LETTERS[q.correctIndex]}. ${escapeHtml(q.options[q.correctIndex])}`
+        : 'Chưa thiết lập';
+
+      const sourceSuffix = q.sourceId && String(q.sourceId) !== String(index + 1) ? ` · #${escapeHtml(q.sourceId)}` : '';
+      const noteText = q.explanation || q.note || '';
+
+      return `
+        <article class="${cardClass}">
+          <div class="question-top-row" style="margin-bottom: 4px;">
+            <span class="question-badge">Câu ${index + 1}${sourceSuffix}</span>
+            ${badgeHtml}
+          </div>
+          <div class="review-sentence">
+            ${renderSentenceWithBlank(q.sentence, { selectedText: filledText, stateClass: filledClass })}
+          </div>
+          <div class="review-meta-row">
+            <span>
+              Bạn chọn:
+              <strong class="${status.hasKey && !status.isCorrect ? 'strike-wrong' : ''}">${userChoiceText}</strong>
+            </span>
+            ${status.hasKey ? `<span>Đáp án đúng: <strong class="text-green">${correctText}</strong></span>` : ''}
+          </div>
+          ${noteText ? `<p class="review-explanation">${escapeHtml(noteText)}</p>` : ''}
+        </article>
+      `;
+    })
+    .join('');
+}
+
+/* ==========================================================================
+   Event Wiring
+   ========================================================================== */
+
+function bindEvents() {
+  // Topbar
+  $('brandBtn').addEventListener('click', () => {
+    renderHome();
+    switchView('home');
+  });
+
+  $('navHomeBtn').addEventListener('click', () => {
+    renderHome();
+    switchView('home');
+  });
+
+  $('themeToggleBtn').addEventListener('click', () => {
+    const current = document.documentElement.getAttribute('data-theme') || 'light';
+    applyTheme(current === 'dark' ? 'light' : 'dark');
+  });
+
+  $('shareAppBtn').addEventListener('click', async () => {
+    const shareUrl = window.location.href;
+    const shareData = {
+      title: 'Blankly — Luyện tập điền từ Tiếng Anh',
+      text: 'Vào luyện tập trắc nghiệm điền từ Tiếng Anh cùng mình nhé!',
+      url: shareUrl,
+    };
+
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('Đã sao chép đường link web — bạn có thể gửi ngay cho bạn bè!');
+    } catch {
+      prompt('Sao chép đường link này để gửi cho bạn bè:', shareUrl);
+    }
+  });
+
+  // Dropzone & File input
+  const dropzone = $('dropzone');
+  const fileInput = $('pdfFileInput');
+
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      fileInput.click();
+    }
+  });
+
+  fileInput.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) handleFileUpload(file);
+  });
+
+  ['dragenter', 'dragover'].forEach((evt) => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.add('drag-over');
+    });
+  });
+
+  ['dragleave', 'drop'].forEach((evt) => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('drag-over');
+    });
+  });
+
+  dropzone.addEventListener('drop', (e) => {
+    const file = e.dataTransfer?.files?.[0];
+    if (file) handleFileUpload(file);
+  });
+
+  // Quick links: Paste modal, Sample CSV, Sample PDF
+  $('openPasteModalBtn').addEventListener('click', () => {
+    $('pasteModal').classList.remove('hidden');
+    $('pasteTextInput').focus();
+  });
+
+  const closePasteModal = () => $('pasteModal').classList.add('hidden');
+  $('closePasteModalBtn').addEventListener('click', closePasteModal);
+  $('cancelPasteBtn').addEventListener('click', closePasteModal);
+  $('pasteModal').addEventListener('click', (e) => {
+    if (e.target === $('pasteModal')) closePasteModal();
+  });
+
+  $('confirmPasteBtn').addEventListener('click', () => {
+    const rawText = $('pasteTextInput').value.trim();
+    if (!rawText) {
+      showToast('Vui lòng dán nội dung câu hỏi trước.');
+      return;
+    }
+    const parsed = parseExamText(rawText);
+    closePasteModal();
+    $('pasteTextInput').value = '';
+    openImportReview({
+      title: 'Đề luyện tập mới',
+      source: 'Dán văn bản',
+      rawText,
+      questions: parsed.questions,
+      editingDeckId: null,
+    });
+    if (parsed.questions.length === 0) {
+      showToast('Chưa nhận diện được câu hỏi. Hãy kiểm tra lại định dạng đánh số 1. và A. B. C. D.');
+      $('rawTextPanel').classList.remove('hidden');
+    } else {
+      showToast(`Đã tách ${parsed.questions.length} câu hỏi.`);
+    }
+  });
+
+  $('downloadSampleCsvBtn').addEventListener('click', () => {
+    triggerDownload(createSampleCsvBlob(), 'English_B1_Sample_Template.csv');
+    showToast('Đã tải file CSV mẫu! Kéo thả vào ô phía trên để thử.');
+  });
+
+  $('downloadSamplePdfBtn').addEventListener('click', () => {
+    triggerDownload(createSamplePdfBlob(), 'English_B1_Fill_In_The_Blanks_Sample.pdf');
+    showToast('Đã tải file PDF mẫu! Kéo thả vào ô phía trên để thử.');
+  });
+
+  // Deck list actions
+  $('deckList').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const { action, id } = btn.dataset;
+    const deck = getDeckById(id);
+    if (!deck) return;
+
+    if (action === 'start') {
+      if (deck.questions.length > LARGE_DECK_THRESHOLD) {
+        openPracticeModal(deck);
+      } else {
+        startQuiz(deck, { mode: 'instant' });
+      }
+    } else if (action === 'edit') {
+      openImportReview({
+        title: deck.title,
+        source: deck.source,
+        rawText: '',
+        questions: deck.questions,
+        editingDeckId: deck.id,
+      });
+    } else if (action === 'export') {
+      const csv = exportDeckToCsv(deck);
+      triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `${sanitizeFilename(deck.title)}.csv`);
+      showToast(`Đã xuất "${deck.title}" ra file CSV.`);
+    } else if (action === 'delete') {
+      if (confirm(`Xóa bộ đề "${deck.title}" khỏi thư viện?`)) {
+        deleteDeck(deck.id);
+        renderHome();
+        showToast('Đã xóa bộ đề.');
+      }
+    }
+  });
+
+  // Practice Setup Modal actions
+  $('closePracticeModalBtn').addEventListener('click', closePracticeModal);
+  $('cancelPracticeModalBtn').addEventListener('click', closePracticeModal);
+  $('practiceModal').addEventListener('click', (e) => {
+    if (e.target === $('practiceModal')) closePracticeModal();
+  });
+
+  $('confirmPracticeModalBtn').addEventListener('click', () => {
+    const deck = getDeckById(state.practiceModalDeckId);
+    if (!deck) return;
+
+    const scope = $('practiceScopeSelect').value;
+    const mode = $('practiceModeSelect').value || 'instant';
+    const shouldShuffle = $('practiceShuffleCheck').checked;
+
+    let subset = [...deck.questions];
+    if (scope.startsWith('chunk:')) {
+      const [, startStr, endStr] = scope.split(':');
+      subset = subset.slice(Number(startStr), Number(endStr));
+    } else if (scope.startsWith('random:')) {
+      const count = Number(scope.split(':')[1]);
+      subset = shuffleArray(subset).slice(0, count);
+    }
+
+    if (shouldShuffle && !scope.startsWith('random:')) {
+      subset = shuffleArray(subset);
+    }
+
+    closePracticeModal();
+    startQuiz(deck, { mode, subsetQuestions: subset });
+  });
+
+  // Import view actions
+  $('cancelImportBtn').addEventListener('click', () => {
+    state.importDraft = null;
+    renderHome();
+    switchView('home');
+  });
+
+  $('toggleKeyInputBtn').addEventListener('click', () => {
+    $('quickKeyPanel').classList.toggle('hidden');
+    if (!$('quickKeyPanel').classList.contains('hidden')) {
+      $('quickKeyInput').focus();
+    }
+  });
+
+  $('toggleRawTextBtn').addEventListener('click', () => {
+    $('rawTextPanel').classList.toggle('hidden');
+  });
+
+  $('importFilterAllBtn').addEventListener('click', () => {
+    state.importFilter = 'all';
+    renderImportPreview();
+  });
+
+  $('importFilterNotedBtn').addEventListener('click', () => {
+    state.importFilter = 'noted';
+    renderImportPreview();
+  });
+
+  $('importFilterNoKeyBtn').addEventListener('click', () => {
+    state.importFilter = 'no-key';
+    renderImportPreview();
+  });
+
+  $('applyQuickKeyBtn').addEventListener('click', () => {
+    const keyMap = parseQuickAnswerKey($('quickKeyInput').value);
+    if (keyMap.size === 0) {
+      showToast('Không nhận diện được chuỗi đáp án. VD: 1B 2A 3C 4D');
+      return;
+    }
+
+    let applied = 0;
+    state.importDraft.questions.forEach((q, idx) => {
+      const byOriginalNum = keyMap.get(q.number);
+      const bySeqNum = keyMap.get(idx + 1);
+      const picked = byOriginalNum !== undefined ? byOriginalNum : bySeqNum;
+      if (picked !== undefined && picked < q.options.length) {
+        q.correctIndex = picked;
+        applied++;
+      }
+    });
+
+    renderImportPreview();
+    showToast(`Đã áp dụng đáp án cho ${applied} câu hỏi.`);
+  });
+
+  $('reparseRawBtn').addEventListener('click', () => {
+    const rawText = $('rawPdfText').value;
+    try {
+      const parsed = state.importDraft?.source === 'CSV' ? parseExamCsv(rawText) : parseExamText(rawText);
+      state.importDraft.rawText = rawText;
+      state.importDraft.questions = parsed.questions;
+      state.importFilter = 'all';
+      renderImportPreview();
+      showToast(`Đã phân tích lại: ${parsed.questions.length} câu hỏi.`);
+    } catch (err) {
+      showToast(err.message || 'Không thể phân tích lại văn bản.');
+    }
+  });
+
+  $('addManualQuestionBtn').addEventListener('click', () => {
+    if (!state.importDraft) return;
+    const nextNum = state.importDraft.questions.length + 1;
+    state.importDraft.questions.push({
+      id: generateId('q'),
+      sourceId: String(nextNum),
+      number: nextNum,
+      sentence: 'She _____ to the library every afternoon.',
+      options: ['go', 'goes', 'going', 'gone'],
+      correctIndex: 1,
+      note: '',
+      explanation: '',
+    });
+    state.importFilter = 'all';
+    renderImportPreview();
+  });
+
+  $('exportDraftCsvBtn').addEventListener('click', () => {
+    const deck = buildDeckFromDraft();
+    if (!deck) return;
+    const csv = exportDeckToCsv(deck);
+    triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `${sanitizeFilename(deck.title)}.csv`);
+    showToast('Đã xuất bản xem trước ra file CSV.');
+  });
+
+  // Preview list inline editing
+  $('importPreviewList').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn || !state.importDraft) return;
+    const qIdx = Number(btn.dataset.qidx);
+
+    if (btn.dataset.action === 'set-correct') {
+      const optIdx = Number(btn.dataset.optidx);
+      const q = state.importDraft.questions[qIdx];
+      q.correctIndex = q.correctIndex === optIdx ? null : optIdx;
+      renderImportPreview();
+    } else if (btn.dataset.action === 'remove-question') {
+      state.importDraft.questions.splice(qIdx, 1);
+      renderImportPreview();
+    }
+  });
+
+  $('importPreviewList').addEventListener('input', (e) => {
+    const input = e.target;
+    if (!state.importDraft || !input.dataset.field) return;
+    const qIdx = Number(input.dataset.qidx);
+    const q = state.importDraft.questions[qIdx];
+    if (!q) return;
+
+    if (input.dataset.field === 'sentence') {
+      q.sentence = input.value;
+    } else if (input.dataset.field === 'option') {
+      const optIdx = Number(input.dataset.optidx);
+      q.options[optIdx] = input.value;
+    } else if (input.dataset.field === 'note') {
+      q.note = input.value;
+      q.explanation = input.value;
+    }
+  });
+
+  $('saveOnlyBtn').addEventListener('click', () => {
+    const deck = persistImportDraft();
+    if (!deck) return;
+    state.importDraft = null;
+    renderHome();
+    switchView('home');
+    showToast(`Đã lưu bộ đề "${deck.title}".`);
+  });
+
+  $('saveAndStartBtn').addEventListener('click', () => {
+    const deck = persistImportDraft();
+    if (!deck) return;
+    const mode = $('importQuizMode').value || 'instant';
+    state.importDraft = null;
+
+    if (deck.questions.length > LARGE_DECK_THRESHOLD) {
+      renderHome();
+      switchView('home');
+      openPracticeModal(deck);
+      $('practiceModeSelect').value = mode;
+    } else {
+      startQuiz(deck, { mode });
+    }
+  });
+
+  // Quiz workspace events
+  $('optionsGrid').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-opt-index]');
+    if (!btn || btn.disabled) return;
+    handleOptionPick(Number(btn.dataset.optIndex));
+  });
+
+  $('togglePassageBtn').addEventListener('click', () => {
+    state.passageCollapsed = !state.passageCollapsed;
+    $('passageBody').classList.toggle('collapsed', state.passageCollapsed);
+    $('togglePassageBtn').textContent = state.passageCollapsed ? 'Mở rộng' : 'Thu gọn';
+  });
+
+  $('quizModeBadge').addEventListener('click', () => {
+    if (!state.session) return;
+    const newMode = state.session.toggleMode();
+    renderQuiz();
+    showToast(newMode === 'instant' ? 'Đã chuyển sang xem đáp án ngay' : 'Đã chuyển sang chế độ kiểm tra');
+  });
+
+  $('setKeyInlineBtn').addEventListener('click', () => {
+    const session = state.session;
+    if (!session) return;
+    const q = session.currentQuestion;
+    const selected = session.getSelectedOption(q.id);
+    if (selected === null) return;
+
+    q.correctIndex = selected;
+    updateQuestionKey(session.deck.id, q.id, selected);
+    renderQuiz();
+    showToast(`Đã lưu ${OPTION_LETTERS[selected]} làm đáp án đúng.`);
+  });
+
+  $('prevQuestionBtn').addEventListener('click', () => {
+    if (state.session?.prev()) renderQuiz();
+  });
+
+  $('nextQuestionBtn').addEventListener('click', () => {
+    if (!state.session) return;
+    if (state.session.currentIndex < state.session.total - 1) {
+      state.session.next();
+      renderQuiz();
+    } else {
+      finishQuizAndShowResult();
+    }
+  });
+
+  $('finishQuizBtn').addEventListener('click', () => {
+    if (!state.session) return;
+    const remaining = state.session.total - state.session.answeredCount;
+    if (remaining > 0 && !confirm(`Bạn còn ${remaining} câu chưa chọn đáp án. Nộp bài ngay?`)) {
+      return;
+    }
+    finishQuizAndShowResult();
+  });
+
+  $('questionDots').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-dot-index]');
+    if (!btn || !state.session) return;
+    if (state.session.goTo(Number(btn.dataset.dotIndex))) {
+      renderQuiz();
+    }
+  });
+
+  // Result view actions
+  $('filterAllBtn').addEventListener('click', () => {
+    state.reviewFilter = 'all';
+    renderReviewList();
+  });
+
+  $('filterWrongBtn').addEventListener('click', () => {
+    state.reviewFilter = 'wrong';
+    renderReviewList();
+  });
+
+  $('retryWrongBtn').addEventListener('click', () => {
+    if (!state.session) return;
+    const summary = state.session.getSummary();
+    if (summary.wrongQuestions.length === 0) return;
+    startQuiz(state.session.deck, {
+      mode: 'instant',
+      subsetQuestions: summary.wrongQuestions,
+    });
+  });
+
+  $('retryAllBtn').addEventListener('click', () => {
+    if (!state.session) return;
+    startQuiz(state.session.deck, {
+      mode: state.session.mode,
+      subsetQuestions: state.session.questions,
+    });
+  });
+
+  $('resultHomeBtn').addEventListener('click', () => {
+    renderHome();
+    switchView('home');
+  });
+
+  // Global keyboard shortcuts during Quiz
+  document.addEventListener('keydown', (e) => {
+    if (state.view !== 'quiz' || !state.session) return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+
+    const key = e.key.toUpperCase();
+    const letterIdx = ['A', 'B', 'C', 'D'].indexOf(key);
+    const numIdx = ['1', '2', '3', '4'].indexOf(key);
+
+    if (letterIdx >= 0) {
+      e.preventDefault();
+      handleOptionPick(letterIdx);
+    } else if (numIdx >= 0) {
+      e.preventDefault();
+      handleOptionPick(numIdx);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (state.session.next()) renderQuiz();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (state.session.prev()) renderQuiz();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (state.session.currentIndex < state.session.total - 1) {
+        state.session.next();
+        renderQuiz();
+      } else {
+        finishQuizAndShowResult();
+      }
+    }
+  });
+}
+
+/* ==========================================================================
+   Bootstrap
+   ========================================================================== */
+
+/**
+ * Auto-loads shared CSV decks listed in data/decks.json so friends opening the
+ * hosted link immediately see your published practice sets without uploading manually.
+ */
+async function loadSharedDecks() {
+  try {
+    const res = await fetch('./data/decks.json', { cache: 'no-cache' });
+    if (!res.ok) return;
+    const manifest = await res.json();
+    if (!Array.isArray(manifest) || manifest.length === 0) return;
+
+    const loaded = [];
+    for (const item of manifest) {
+      if (!item?.file) continue;
+      try {
+        const csvRes = await fetch(`./data/${item.file}`, { cache: 'no-cache' });
+        if (!csvRes.ok) continue;
+        const csvText = await csvRes.text();
+        const parsed = parseExamCsv(csvText);
+        if (!parsed.questions.length) continue;
+
+        loaded.push({
+          id: item.id || `shared_${sanitizeFilename(item.file)}`,
+          title: item.title || item.file.replace(/\.csv$/i, '').replace(/[_-]+/g, ' '),
+          description: item.description || `${parsed.questions.length} câu hỏi điền từ trắc nghiệm`,
+          source: 'Đề chia sẻ',
+          builtin: true,
+          stats: { attempts: 0, bestPercent: null, lastPracticedAt: null },
+          questions: parsed.questions,
+        });
+      } catch {
+        // Skip broken entry silently
+      }
+    }
+
+    if (loaded.length > 0 && syncSharedDecks(loaded) && state.view === 'home') {
+      renderHome();
+    }
+  } catch {
+    // Offline or no shared manifest configured — ignore silently
+  }
+}
+
+function init() {
+  applyTheme(getSavedTheme());
+  bindEvents();
+  renderHome();
+  switchView('home');
+  loadSharedDecks();
+}
+
+init();
