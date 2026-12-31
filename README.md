@@ -14,22 +14,17 @@
    python server.py --lan
    ```
 
-## Dùng trên điện thoại & Chia sẻ cho bạn bè (miễn phí)
+## Phân quyền Quản trị (Bạn) & Người học (Bạn bè)
 
-Vì Blankly là web tĩnh hoàn toàn (không cần backend), bạn có thể đưa lên mạng miễn phí trong 30 giây:
-1. *(Khuyên làm nếu muốn bạn bè mở link là có sẵn đề)* Chép file `.csv` (VD: `HUTECH_Questions_91_200.csv`) vào thư mục `data/` và khai báo trong `data/decks.json`:
-   ```json
-   [
-     {
-       "id": "hutech_91_200",
-       "title": "HUTECH B1 — Câu 91–200",
-       "description": "110 câu trắc nghiệm điền từ B1",
-       "file": "HUTECH_Questions_91_200.csv"
-     }
-   ]
-   ```
-2. Kéo thả nguyên thư mục `c:\app_b1` lên **Netlify Drop** (`https://app.netlify.com/drop`) hoặc đẩy lên **GitHub Pages / Vercel / Cloudflare Pages**.
-3. Gửi đường link `https://...` cho bạn bè — trên iPhone/Android có thể bấm **"Thêm vào Màn hình chính"** để mở toàn màn hình như ứng dụng thật.
+- **Bạn bè mở link web công khai (`https://khoado1423.github.io/app_b1/`)**:
+  - Chỉ thấy danh sách bộ đề bạn xuất bản để vào làm bài ngay (**không thấy ô tải đề, không sửa/xóa được nội dung câu hỏi**).
+  - Có thể đặt tên hồ sơ cá nhân (không cần mật khẩu) và tự động lưu toàn bộ lịch sử làm bài + điểm cao nhất trên thiết bị của họ.
+- **Chỉ bạn mới cập nhật bộ đề (1 click)**:
+  1. Chép file `.csv` mới (VD: `HUTECH_Questions_91_200.csv`) vào thư mục `c:\app_b1\data\`.
+  2. Nhấp đúp [cap_nhat_de.bat](cap_nhat_de.bat) (hoặc chạy `python update_decks.py --push`).
+  3. Script tự quét `data/*.csv`, cập nhật `data/decks.json` và đẩy lên GitHub Pages — 30 giây sau tất cả bạn bè mở web là thấy ngay bộ đề mới!
+- **Chế độ Quản trị (khi cần tách PDF hoặc sửa lỗi câu hỏi)**:
+  - Mở tại máy tính (`start.bat`) hoặc truy cập link kèm `?admin=1` → có đầy đủ ô tải PDF/CSV, trình sửa câu hỏi và nút **Xuất CSV** để chép vào `data/`.
 
 ## Tính năng hiện tại
 

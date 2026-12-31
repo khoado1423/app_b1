@@ -1,5 +1,11 @@
 /**
  * Blankly — Main Application Controller
+ *
+ * Modes:
+ * - Learner Mode (default for friends opening the public link):
+ *   Clean, read-only access to published decks + local profile & attempt history.
+ * - Admin Mode (automatically enabled on localhost/127.0.0.1 or via ?admin=1):
+ *   Full CSV/PDF upload, inline question editor, and CSV export tools.
  */
 
 import {
@@ -11,14 +17,19 @@ import {
   renderSentenceWithBlank,
 } from './utils.js';
 import {
+  clearAttemptHistory,
   deleteDeck,
+  getActiveProfileName,
+  getAllProfileNames,
+  getAttemptHistory,
   getDeckById,
   getDecks,
   getSavedTheme,
   recordDeckAttempt,
   saveDeck,
+  setActiveProfileName,
+  setPublishedSharedDecks,
   setSavedTheme,
-  syncSharedDecks,
   updateQuestionKey,
 } from './storage.js';
 import { createSamplePdfBlob } from './sampleData.js';
@@ -30,19 +41,25 @@ const $ = (id) => document.getElementById(id);
 const CHUNK_SIZE = 20;
 const LARGE_DECK_THRESHOLD = 25;
 
+const IS_ADMIN_ELIGIBLE =
+  ['localhost', '127.0.0.1', ''].includes(window.location.hostname) ||
+  new URLSearchParams(window.location.search).get('admin') === '1';
+
 const state = {
   view: 'home', // 'home' | 'import' | 'quiz' | 'result'
-  importDraft: null, // { title, source, rawText, questions, editingDeckId }
+  adminMode: IS_ADMIN_ELIGIBLE,
+  importDraft: null,
   importFilter: 'all', // 'all' | 'noted' | 'no-key'
   practiceModalDeckId: null,
-  session: null, // QuizSession instance
-  reviewFilter: 'all', // 'all' | 'wrong'
+  session: null,
+  sessionScopeLabel: '',
+  reviewFilter: 'all',
   passageCollapsed: false,
   toastTimer: null,
 };
 
 /* ==========================================================================
-   Helpers: Toast, Theme, Downloads, Shuffle
+   Helpers: Toast, Theme, Downloads, Formatting
    ========================================================================== */
 
 function showToast(message) {
@@ -87,11 +104,79 @@ function shuffleArray(items) {
 }
 
 function sanitizeFilename(name) {
-  return (name || 'blankly_deck')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9_-]+/g, '_')
-    .replace(/^_|_$/g, '') || 'blankly_deck';
+  return (
+    (name || 'blankly_deck')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .replace(/^_|_$/g, '') || 'blankly_deck'
+  );
+}
+
+function formatDateTime(isoStr) {
+  try {
+    const d = new Date(isoStr);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  } catch {
+    return '';
+  }
+}
+
+/* ==========================================================================
+   Profile & Mode Chrome
+   ========================================================================== */
+
+function renderProfileBadge() {
+  const name = getActiveProfileName();
+  $('profileNameLabel').textContent = name;
+  $('profileAvatar').textContent = name.charAt(0).toUpperCase();
+}
+
+function renderAdminChrome() {
+  const toggleBtn = $('adminPreviewToggleBtn');
+  if (IS_ADMIN_ELIGIBLE) {
+    toggleBtn.classList.remove('hidden');
+    toggleBtn.textContent = state.adminMode ? 'Quản trị · Xem như bạn bè' : 'Đang xem như bạn bè';
+  } else {
+    toggleBtn.classList.add('hidden');
+  }
+
+  $('adminUploadSection').classList.toggle('hidden', !state.adminMode);
+  $('heroSubtitle').textContent = state.adminMode
+    ? 'Tải lên file CSV hoặc PDF để chuẩn bị/chỉnh sửa bộ đề, xuất ra CSV rồi đưa vào thư mục data/ để chia sẻ cho bạn bè.'
+    : 'Chọn một bộ đề bên dưới để bắt đầu làm bài ngay. Điểm số và lịch sử các lần luyện tập được lưu tự động trên thiết bị của bạn.';
+}
+
+function openProfileModal() {
+  const current = getActiveProfileName();
+  $('profileNameInput').value = current === 'Khách' ? '' : current;
+
+  const profiles = getAllProfileNames();
+  const wrap = $('savedProfilesWrap');
+  if (profiles.length > 1) {
+    wrap.classList.remove('hidden');
+    $('savedProfilesList').innerHTML = profiles
+      .map(
+        (p) => `
+          <button
+            type="button"
+            class="profile-chip-btn ${p === current ? 'active' : ''}"
+            data-profile-pick="${escapeHtml(p)}"
+          >${escapeHtml(p)}</button>
+        `
+      )
+      .join('');
+  } else {
+    wrap.classList.add('hidden');
+  }
+
+  $('profileModal').classList.remove('hidden');
+  $('profileNameInput').focus();
+}
+
+function closeProfileModal() {
+  $('profileModal').classList.add('hidden');
 }
 
 /* ==========================================================================
@@ -116,69 +201,123 @@ function switchView(viewName) {
 }
 
 /* ==========================================================================
-   VIEW 1: HOME / LIBRARY
+   VIEW 1: HOME / LIBRARY & ATTEMPT HISTORY
    ========================================================================== */
 
 function renderHome() {
-  const decks = getDecks();
+  renderProfileBadge();
+  renderAdminChrome();
+
+  const decks = getDecks({ adminMode: state.adminMode });
   $('deckCountBadge').textContent = `${decks.length} bộ đề`;
   const listEl = $('deckList');
 
   if (decks.length === 0) {
-    listEl.innerHTML = `<div class="empty-state">Chưa có bộ đề nào. Hãy tải lên file CSV hoặc PDF ở trên để bắt đầu.</div>`;
+    listEl.innerHTML = `<div class="empty-state">Chưa có bộ đề nào được xuất bản.</div>`;
+  } else {
+    listEl.innerHTML = decks
+      .map((deck) => {
+        const qCount = deck.questions?.length || 0;
+        const best = deck.stats?.bestPercent;
+        const attempts = deck.stats?.attempts || 0;
+        const isCloze = deck.questions?.some((q) => q.passage);
+
+        const adminActions = state.adminMode
+          ? `
+            <button class="btn btn-ghost btn-sm" type="button" data-action="edit" data-id="${escapeHtml(deck.id)}">
+              Sửa
+            </button>
+            <button class="btn btn-ghost btn-sm" type="button" data-action="export" data-id="${escapeHtml(deck.id)}" title="Xuất bộ đề ra file CSV">
+              CSV
+            </button>
+            ${
+              !deck.builtin && !deck.published
+                ? `<button class="btn btn-ghost btn-sm" type="button" data-action="delete" data-id="${escapeHtml(deck.id)}">Xóa</button>`
+                : ''
+            }
+          `
+          : attempts > 0
+            ? `<span class="muted-count">Đã làm ${attempts} lần</span>`
+            : `<span class="muted-count">Sẵn sàng luyện tập</span>`;
+
+        return `
+          <article class="deck-card" data-deck-id="${escapeHtml(deck.id)}">
+            <div class="deck-card-top">
+              <div>
+                <h3 class="deck-title">${escapeHtml(deck.title)}</h3>
+                <p class="deck-desc">${escapeHtml(deck.description || `${qCount} câu hỏi điền từ trắc nghiệm`)}</p>
+              </div>
+            </div>
+
+            <div class="deck-badges">
+              <span class="chip">${qCount} câu</span>
+              ${isCloze ? `<span class="chip chip-accent">Đoạn văn Cloze</span>` : ''}
+              ${best !== null && best !== undefined ? `<span class="chip chip-green">Cao nhất: ${best}%</span>` : ''}
+              ${state.adminMode && deck.source ? `<span class="chip">${escapeHtml(deck.source)}</span>` : ''}
+            </div>
+
+            <div class="deck-card-footer">
+              <div class="deck-actions-left">
+                ${adminActions}
+              </div>
+              <button class="btn btn-primary btn-sm" type="button" data-action="start" data-id="${escapeHtml(deck.id)}">
+                Luyện tập →
+              </button>
+            </div>
+          </article>
+        `;
+      })
+      .join('');
+  }
+
+  renderAttemptHistory();
+}
+
+function renderAttemptHistory() {
+  const history = getAttemptHistory();
+  const section = $('historySection');
+  const listEl = $('historyList');
+
+  if (history.length === 0) {
+    section.classList.add('hidden');
     return;
   }
 
-  listEl.innerHTML = decks
-    .map((deck) => {
-      const qCount = deck.questions?.length || 0;
-      const keyedCount = (deck.questions || []).filter((q) => Number.isInteger(q.correctIndex)).length;
-      const best = deck.stats?.bestPercent;
-      const isCloze = deck.questions?.some((q) => q.passage);
+  section.classList.remove('hidden');
+  listEl.innerHTML = history
+    .slice(0, 10)
+    .map((item) => {
+      const percentColor =
+        item.gradedCount === 0
+          ? ''
+          : item.percent >= 70
+            ? 'text-green'
+            : item.percent < 50
+              ? 'text-red'
+              : '';
+      const scoreText = item.gradedCount > 0 ? `${item.correct}/${item.gradedCount} đúng` : `${item.total} câu`;
+      const percentText = item.gradedCount > 0 ? `${item.percent}%` : '—';
 
       return `
-        <article class="deck-card" data-deck-id="${escapeHtml(deck.id)}">
-          <div class="deck-card-top">
-            <div>
-              <h3 class="deck-title">${escapeHtml(deck.title)}</h3>
-              <p class="deck-desc">${escapeHtml(deck.description || `${qCount} câu hỏi điền từ trắc nghiệm`)}</p>
-            </div>
+        <div class="history-row">
+          <div class="history-main">
+            <span class="history-title">${escapeHtml(item.deckTitle)}</span>
+            <span class="history-meta">
+              ${escapeHtml(item.scopeLabel)} · ${formatDuration(item.durationMs)} · ${formatDateTime(item.finishedAt)}
+            </span>
           </div>
-
-          <div class="deck-badges">
-            <span class="chip">${qCount} câu</span>
-            ${isCloze ? `<span class="chip chip-accent">Đoạn văn Cloze</span>` : ''}
-            ${keyedCount === 0 ? `<span class="chip">Chưa có đáp án</span>` : ''}
-            ${best !== null && best !== undefined ? `<span class="chip chip-green">Cao nhất: ${best}%</span>` : ''}
-            ${deck.source ? `<span class="chip">${escapeHtml(deck.source)}</span>` : ''}
+          <div class="history-score">
+            <span class="history-percent ${percentColor}">${percentText}</span>
+            <span class="history-fraction">${scoreText}</span>
           </div>
-
-          <div class="deck-card-footer">
-            <div class="deck-actions-left">
-              <button class="btn btn-ghost btn-sm" type="button" data-action="edit" data-id="${escapeHtml(deck.id)}">
-                Sửa
-              </button>
-              <button class="btn btn-ghost btn-sm" type="button" data-action="export" data-id="${escapeHtml(deck.id)}" title="Xuất bộ đề ra file CSV">
-                CSV
-              </button>
-              ${
-                !deck.builtin
-                  ? `<button class="btn btn-ghost btn-sm" type="button" data-action="delete" data-id="${escapeHtml(deck.id)}">Xóa</button>`
-                  : ''
-              }
-            </div>
-            <button class="btn btn-primary btn-sm" type="button" data-action="start" data-id="${escapeHtml(deck.id)}">
-              Luyện tập →
-            </button>
-          </div>
-        </article>
+        </div>
       `;
     })
     .join('');
 }
 
 async function handleFileUpload(file) {
-  if (!file) return;
+  if (!state.adminMode || !file) return;
   const isCsv = file.type === 'text/csv' || /\.csv$/i.test(file.name);
   const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
   const isTxt = file.type === 'text/plain' || /\.txt$/i.test(file.name);
@@ -253,7 +392,6 @@ function openPracticeModal(deck) {
   const scopeSelect = $('practiceScopeSelect');
   const options = [`<option value="all">Toàn bộ (${total} câu)</option>`];
 
-  // Add 20-question chunks with original source IDs when available
   for (let start = 0; start < total; start += CHUNK_SIZE) {
     const end = Math.min(total, start + CHUNK_SIZE);
     const firstQ = deck.questions[start];
@@ -272,7 +410,6 @@ function openPracticeModal(deck) {
   if (total > 30) options.push(`<option value="random:30">Ngẫu nhiên 30 câu</option>`);
 
   scopeSelect.innerHTML = options.join('');
-  // Default to first chunk for very large decks (> 30 questions) so it feels approachable
   scopeSelect.value = total > 30 ? `chunk:0:${Math.min(total, CHUNK_SIZE)}` : 'all';
   $('practiceModeSelect').value = 'instant';
   $('practiceShuffleCheck').checked = false;
@@ -286,7 +423,7 @@ function closePracticeModal() {
 }
 
 /* ==========================================================================
-   VIEW 2: IMPORT REVIEW & EDITOR
+   VIEW 2: ADMIN IMPORT REVIEW & EDITOR
    ========================================================================== */
 
 function openImportReview({ title, source, rawText = '', questions = [], editingDeckId = null }) {
@@ -326,7 +463,6 @@ function updateImportStats() {
     noteStat.classList.add('hidden');
   }
 
-  // Show filter bar when helpful (many questions, or some have notes/missing keys)
   const filterBar = $('importFilterBar');
   const showFilters = questions.length > 0 && (noted > 0 || missingKey > 0);
   filterBar.classList.toggle('hidden', !showFilters);
@@ -458,14 +594,15 @@ function buildDeckFromDraft() {
     return null;
   }
 
-  const existing = state.importDraft.editingDeckId ? getDeckById(state.importDraft.editingDeckId) : null;
+  const existing = state.importDraft.editingDeckId
+    ? getDeckById(state.importDraft.editingDeckId, { adminMode: true })
+    : null;
   return {
     id: existing?.id || generateId('deck'),
     title,
     description: `${validQuestions.length} câu hỏi điền từ trắc nghiệm`,
     source: existing?.source || state.importDraft.source || 'PDF',
     builtin: Boolean(existing?.builtin),
-    stats: existing?.stats || { attempts: 0, bestPercent: null, lastPracticedAt: null },
     questions: validQuestions,
   };
 }
@@ -481,13 +618,14 @@ function persistImportDraft() {
    VIEW 3: QUIZ WORKSPACE
    ========================================================================== */
 
-function startQuiz(deck, { mode = 'instant', subsetQuestions = null } = {}) {
+function startQuiz(deck, { mode = 'instant', subsetQuestions = null, scopeLabel = '' } = {}) {
   if (!deck || !deck.questions?.length) {
     showToast('Bộ đề này chưa có câu hỏi.');
     return;
   }
 
   state.session = new QuizSession(deck, { mode, subsetQuestions });
+  state.sessionScopeLabel = scopeLabel || `${state.session.total} câu`;
   state.passageCollapsed = false;
   switchView('quiz');
   renderQuiz();
@@ -502,7 +640,6 @@ function renderQuiz() {
   const status = session.getQuestionStatus(q);
   const showFeedback = session.mode === 'instant' && status.answered;
 
-  // Header & Progress
   $('quizDeckName').textContent = session.deck.title;
   $('quizCounter').textContent = `Câu ${idx + 1} / ${session.total}`;
   $('quizModeBadge').textContent = session.mode === 'instant' ? 'Chế độ: Xem đáp án ngay' : 'Chế độ: Kiểm tra';
@@ -511,7 +648,6 @@ function renderQuiz() {
   const sourceSuffix = q.sourceId && String(q.sourceId) !== String(idx + 1) ? ` · #${q.sourceId}` : '';
   $('questionNumberLabel').textContent = `Câu ${idx + 1}${sourceSuffix}`;
 
-  // Status pill
   const statusTag = $('questionStatusTag');
   statusTag.className = 'status-tag hidden';
   if (showFeedback) {
@@ -527,7 +663,6 @@ function renderQuiz() {
     }
   }
 
-  // Optional Cloze Passage
   const passageCard = $('passageCard');
   if (q.passage) {
     passageCard.classList.remove('hidden');
@@ -551,7 +686,6 @@ function renderQuiz() {
     passageCard.classList.add('hidden');
   }
 
-  // Interactive Sentence with Dynamic Blank Fill
   let blankStateClass = '';
   const blankSelectedText = status.answered ? q.options[status.selected] : null;
   if (showFeedback && status.hasKey) {
@@ -562,7 +696,6 @@ function renderQuiz() {
     stateClass: blankStateClass,
   });
 
-  // Options Grid
   const isLocked = session.mode === 'instant' && status.answered && status.hasKey;
   $('optionsGrid').innerHTML = q.options
     .map((opt, optIdx) => {
@@ -595,7 +728,6 @@ function renderQuiz() {
     })
     .join('');
 
-  // Feedback Box
   const feedbackBox = $('feedbackBox');
   const setKeyBtn = $('setKeyInlineBtn');
   const detailText = q.explanation || q.note || '';
@@ -606,9 +738,8 @@ function renderQuiz() {
 
     if (!status.hasKey) {
       $('feedbackTitle').textContent = `Bạn đã chọn ${OPTION_LETTERS[status.selected]}. ${q.options[status.selected]}`;
-      $('feedbackDetail').textContent =
-        detailText || 'Câu hỏi này chưa có đáp án gốc. Bạn có thể lưu lựa chọn này làm đáp án chuẩn nếu muốn.';
-      setKeyBtn.classList.remove('hidden');
+      $('feedbackDetail').textContent = detailText || 'Câu hỏi này chưa có đáp án gốc.';
+      if (state.adminMode) setKeyBtn.classList.remove('hidden');
     } else if (status.isCorrect) {
       feedbackBox.classList.add('correct');
       $('feedbackTitle').textContent = 'Chính xác!';
@@ -624,7 +755,6 @@ function renderQuiz() {
     feedbackBox.classList.add('hidden');
   }
 
-  // Navigation buttons & dots
   $('prevQuestionBtn').disabled = idx === 0;
   const isLast = idx === session.total - 1;
   $('nextQuestionBtn').textContent = isLast ? 'Xem kết quả →' : 'Câu tiếp theo →';
@@ -681,7 +811,7 @@ function finishQuizAndShowResult() {
   if (!session) return;
 
   const summary = session.finish();
-  recordDeckAttempt(session.deck.id, summary);
+  recordDeckAttempt(session.deck, summary, state.sessionScopeLabel);
   state.reviewFilter = 'all';
 
   renderResult(summary);
@@ -715,7 +845,7 @@ function renderResult(summary) {
   $('resultHeadline').textContent = headline;
   $('resultSummaryText').textContent =
     summary.gradedCount > 0
-      ? `Bạn trả lời đúng ${summary.correct} / ${summary.gradedCount} câu có đáp án trong "${state.session.deck.title}".`
+      ? `Bạn trả lời đúng ${summary.correct} / ${summary.gradedCount} câu trong "${state.session.deck.title}".`
       : `Bạn đã đi qua ${summary.total} câu hỏi trong "${state.session.deck.title}".`;
 
   $('statCorrect').textContent = String(summary.correct);
@@ -827,17 +957,56 @@ function bindEvents() {
     switchView('home');
   });
 
+  $('adminPreviewToggleBtn').addEventListener('click', () => {
+    if (!IS_ADMIN_ELIGIBLE) return;
+    state.adminMode = !state.adminMode;
+    renderHome();
+    switchView('home');
+    showToast(state.adminMode ? 'Đã bật Chế độ Quản trị' : 'Đang xem đúng giao diện bạn bè thấy');
+  });
+
+  $('profileBtn').addEventListener('click', openProfileModal);
+  $('closeProfileModalBtn').addEventListener('click', closeProfileModal);
+  $('cancelProfileModalBtn').addEventListener('click', closeProfileModal);
+  $('profileModal').addEventListener('click', (e) => {
+    if (e.target === $('profileModal')) closeProfileModal();
+  });
+
+  $('saveProfileBtn').addEventListener('click', () => {
+    const chosen = setActiveProfileName($('profileNameInput').value);
+    closeProfileModal();
+    renderHome();
+    showToast(`Đang lưu tiến độ theo hồ sơ: ${chosen}`);
+  });
+
+  $('profileNameInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      $('saveProfileBtn').click();
+    }
+  });
+
+  $('savedProfilesList').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-profile-pick]');
+    if (!btn) return;
+    const chosen = setActiveProfileName(btn.dataset.profilePick);
+    closeProfileModal();
+    renderHome();
+    showToast(`Đã chuyển sang hồ sơ: ${chosen}`);
+  });
+
   $('themeToggleBtn').addEventListener('click', () => {
     const current = document.documentElement.getAttribute('data-theme') || 'light';
     applyTheme(current === 'dark' ? 'light' : 'dark');
   });
 
   $('shareAppBtn').addEventListener('click', async () => {
-    const shareUrl = window.location.href;
+    // Strip ?admin=1 if sharing from admin preview so friends always get the clean learner link
+    const cleanUrl = `${window.location.origin}${window.location.pathname}`;
     const shareData = {
       title: 'Blankly — Luyện tập điền từ Tiếng Anh',
       text: 'Vào luyện tập trắc nghiệm điền từ Tiếng Anh cùng mình nhé!',
-      url: shareUrl,
+      url: cleanUrl,
     };
 
     if (navigator.share) {
@@ -850,14 +1019,22 @@ function bindEvents() {
     }
 
     try {
-      await navigator.clipboard.writeText(shareUrl);
-      showToast('Đã sao chép đường link web — bạn có thể gửi ngay cho bạn bè!');
+      await navigator.clipboard.writeText(cleanUrl);
+      showToast('Đã sao chép đường link cho bạn bè!');
     } catch {
-      prompt('Sao chép đường link này để gửi cho bạn bè:', shareUrl);
+      prompt('Sao chép đường link này để gửi cho bạn bè:', cleanUrl);
     }
   });
 
-  // Dropzone & File input
+  $('clearHistoryBtn').addEventListener('click', () => {
+    if (confirm(`Xóa toàn bộ lịch sử làm bài của "${getActiveProfileName()}" trên thiết bị này?`)) {
+      clearAttemptHistory();
+      renderHome();
+      showToast('Đã xóa lịch sử làm bài.');
+    }
+  });
+
+  // Admin Dropzone & File input
   const dropzone = $('dropzone');
   const fileInput = $('pdfFileInput');
 
@@ -893,7 +1070,7 @@ function bindEvents() {
     if (file) handleFileUpload(file);
   });
 
-  // Quick links: Paste modal, Sample CSV, Sample PDF
+  // Admin quick links: Paste modal, Sample CSV, Sample PDF
   $('openPasteModalBtn').addEventListener('click', () => {
     $('pasteModal').classList.remove('hidden');
     $('pasteTextInput').focus();
@@ -932,12 +1109,12 @@ function bindEvents() {
 
   $('downloadSampleCsvBtn').addEventListener('click', () => {
     triggerDownload(createSampleCsvBlob(), 'English_B1_Sample_Template.csv');
-    showToast('Đã tải file CSV mẫu! Kéo thả vào ô phía trên để thử.');
+    showToast('Đã tải file CSV mẫu!');
   });
 
   $('downloadSamplePdfBtn').addEventListener('click', () => {
     triggerDownload(createSamplePdfBlob(), 'English_B1_Fill_In_The_Blanks_Sample.pdf');
-    showToast('Đã tải file PDF mẫu! Kéo thả vào ô phía trên để thử.');
+    showToast('Đã tải file PDF mẫu!');
   });
 
   // Deck list actions
@@ -945,16 +1122,16 @@ function bindEvents() {
     const btn = e.target.closest('button[data-action]');
     if (!btn) return;
     const { action, id } = btn.dataset;
-    const deck = getDeckById(id);
+    const deck = getDeckById(id, { adminMode: state.adminMode });
     if (!deck) return;
 
     if (action === 'start') {
       if (deck.questions.length > LARGE_DECK_THRESHOLD) {
         openPracticeModal(deck);
       } else {
-        startQuiz(deck, { mode: 'instant' });
+        startQuiz(deck, { mode: 'instant', scopeLabel: `Toàn bộ (${deck.questions.length} câu)` });
       }
-    } else if (action === 'edit') {
+    } else if (action === 'edit' && state.adminMode) {
       openImportReview({
         title: deck.title,
         source: deck.source,
@@ -962,12 +1139,12 @@ function bindEvents() {
         questions: deck.questions,
         editingDeckId: deck.id,
       });
-    } else if (action === 'export') {
+    } else if (action === 'export' && state.adminMode) {
       const csv = exportDeckToCsv(deck);
       triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `${sanitizeFilename(deck.title)}.csv`);
       showToast(`Đã xuất "${deck.title}" ra file CSV.`);
-    } else if (action === 'delete') {
-      if (confirm(`Xóa bộ đề "${deck.title}" khỏi thư viện?`)) {
+    } else if (action === 'delete' && state.adminMode) {
+      if (confirm(`Xóa bộ đề "${deck.title}" khỏi bản nháp cục bộ?`)) {
         deleteDeck(deck.id);
         renderHome();
         showToast('Đã xóa bộ đề.');
@@ -983,10 +1160,12 @@ function bindEvents() {
   });
 
   $('confirmPracticeModalBtn').addEventListener('click', () => {
-    const deck = getDeckById(state.practiceModalDeckId);
+    const deck = getDeckById(state.practiceModalDeckId, { adminMode: state.adminMode });
     if (!deck) return;
 
-    const scope = $('practiceScopeSelect').value;
+    const scopeSelect = $('practiceScopeSelect');
+    const scope = scopeSelect.value;
+    const scopeLabel = scopeSelect.options[scopeSelect.selectedIndex]?.text || `${deck.questions.length} câu`;
     const mode = $('practiceModeSelect').value || 'instant';
     const shouldShuffle = $('practiceShuffleCheck').checked;
 
@@ -1004,10 +1183,10 @@ function bindEvents() {
     }
 
     closePracticeModal();
-    startQuiz(deck, { mode, subsetQuestions: subset });
+    startQuiz(deck, { mode, subsetQuestions: subset, scopeLabel });
   });
 
-  // Import view actions
+  // Admin Import view actions
   $('cancelImportBtn').addEventListener('click', () => {
     state.importDraft = null;
     renderHome();
@@ -1098,10 +1277,9 @@ function bindEvents() {
     if (!deck) return;
     const csv = exportDeckToCsv(deck);
     triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `${sanitizeFilename(deck.title)}.csv`);
-    showToast('Đã xuất bản xem trước ra file CSV.');
+    showToast('Đã xuất bản xem trước ra file CSV — chép vào thư mục data/ để xuất bản cho bạn bè!');
   });
 
-  // Preview list inline editing
   $('importPreviewList').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-action]');
     if (!btn || !state.importDraft) return;
@@ -1142,7 +1320,7 @@ function bindEvents() {
     state.importDraft = null;
     renderHome();
     switchView('home');
-    showToast(`Đã lưu bộ đề "${deck.title}".`);
+    showToast(`Đã lưu bản nháp "${deck.title}".`);
   });
 
   $('saveAndStartBtn').addEventListener('click', () => {
@@ -1157,7 +1335,7 @@ function bindEvents() {
       openPracticeModal(deck);
       $('practiceModeSelect').value = mode;
     } else {
-      startQuiz(deck, { mode });
+      startQuiz(deck, { mode, scopeLabel: `Toàn bộ (${deck.questions.length} câu)` });
     }
   });
 
@@ -1182,6 +1360,7 @@ function bindEvents() {
   });
 
   $('setKeyInlineBtn').addEventListener('click', () => {
+    if (!state.adminMode) return;
     const session = state.session;
     if (!session) return;
     const q = session.currentQuestion;
@@ -1243,6 +1422,7 @@ function bindEvents() {
     startQuiz(state.session.deck, {
       mode: 'instant',
       subsetQuestions: summary.wrongQuestions,
+      scopeLabel: `Làm lại ${summary.wrongQuestions.length} câu sai`,
     });
   });
 
@@ -1251,6 +1431,7 @@ function bindEvents() {
     startQuiz(state.session.deck, {
       mode: state.session.mode,
       subsetQuestions: state.session.questions,
+      scopeLabel: state.sessionScopeLabel,
     });
   });
 
@@ -1293,16 +1474,12 @@ function bindEvents() {
 }
 
 /* ==========================================================================
-   Bootstrap
+   Bootstrap & Published Shared Decks Loader
    ========================================================================== */
 
-/**
- * Auto-loads shared CSV decks listed in data/decks.json so friends opening the
- * hosted link immediately see your published practice sets without uploading manually.
- */
 async function loadSharedDecks() {
   try {
-    const res = await fetch('./data/decks.json', { cache: 'no-cache' });
+    const res = await fetch(`./data/decks.json?v=${Date.now()}`, { cache: 'no-cache' });
     if (!res.ok) return;
     const manifest = await res.json();
     if (!Array.isArray(manifest) || manifest.length === 0) return;
@@ -1311,7 +1488,7 @@ async function loadSharedDecks() {
     for (const item of manifest) {
       if (!item?.file) continue;
       try {
-        const csvRes = await fetch(`./data/${item.file}`, { cache: 'no-cache' });
+        const csvRes = await fetch(`./data/${encodeURIComponent(item.file)}?v=${Date.now()}`, { cache: 'no-cache' });
         if (!csvRes.ok) continue;
         const csvText = await csvRes.text();
         const parsed = parseExamCsv(csvText);
@@ -1321,21 +1498,22 @@ async function loadSharedDecks() {
           id: item.id || `shared_${sanitizeFilename(item.file)}`,
           title: item.title || item.file.replace(/\.csv$/i, '').replace(/[_-]+/g, ' '),
           description: item.description || `${parsed.questions.length} câu hỏi điền từ trắc nghiệm`,
-          source: 'Đề chia sẻ',
+          source: 'Đã xuất bản',
+          published: true,
           builtin: true,
-          stats: { attempts: 0, bestPercent: null, lastPracticedAt: null },
           questions: parsed.questions,
         });
       } catch {
-        // Skip broken entry silently
+        // Skip invalid entry silently
       }
     }
 
-    if (loaded.length > 0 && syncSharedDecks(loaded) && state.view === 'home') {
+    setPublishedSharedDecks(loaded);
+    if (state.view === 'home') {
       renderHome();
     }
   } catch {
-    // Offline or no shared manifest configured — ignore silently
+    // Offline or no manifest configured
   }
 }
 
