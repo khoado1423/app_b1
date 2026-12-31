@@ -43,11 +43,14 @@ export function hasNumberedClozeBlanks(passage) {
 }
 
 /**
- * Classifies a deck as 'reading', 'cloze', or 'fill' based on its questions.
+ * Classifies a deck as 'sign', 'reading', 'cloze', or 'fill' based on its questions.
  */
 export function detectDeckType(deck) {
   if (deck?.type) return deck.type;
   const questions = deck?.questions || [];
+  if (questions.some((q) => q.kind === 'sign' || Boolean((q.image || '').trim()))) {
+    return 'sign';
+  }
   const withPassage = questions.filter((q) => Boolean((q.passage || '').trim()));
   if (withPassage.length === 0) return 'fill';
   const isCloze = withPassage.some((q) => q.kind === 'cloze' || hasNumberedClozeBlanks(q.passage));
@@ -270,6 +273,51 @@ export function renderReadingPassage(passage, highlightSnippets = []) {
   return paragraphs
     .map((p) => `<p class="reading-para">${highlightSnippetsInParagraph(p, highlightSnippets)}</p>`)
     .join('');
+}
+
+/**
+ * Renders a Sign / Notice card (either an authentic extracted sign image or a styled sign plaque)
+ * with optional highlighted hint clues.
+ */
+export function renderSignCard(question, highlightSnippets = []) {
+  const imgSrc = (question?.image || '').trim();
+  const signText = String(question?.passage || '').replace(/\\n/g, '\n').trim();
+  const style = question?.signStyle || (imgSrc ? 'image' : 'peach');
+
+  if (imgSrc) {
+    const cleanSrc = imgSrc.startsWith('http') || imgSrc.startsWith('./') || imgSrc.startsWith('/') ? imgSrc : `./${imgSrc}`;
+    const clueHtml =
+      highlightSnippets.length > 0
+        ? `<div class="sign-clue-callout"><span class="note-pill">Gợi ý từ khóa</span> <strong>${escapeHtml(highlightSnippets.join(' · '))}</strong></div>`
+        : '';
+
+    return `
+      <div class="sign-visual-wrap">
+        <img class="sign-image" src="${escapeHtml(cleanSrc)}" alt="${escapeHtml(signText || 'Biển báo tiếng Anh')}" />
+        ${clueHtml}
+      </div>
+    `;
+  }
+
+  // Styled sign plaque matching the HUTECH PDF boxes (peach gradient or blue-bordered notice)
+  const lines = signText.split('\n').map((l) => l.trim()).filter(Boolean);
+  const bodyHtml = lines
+    .map((line) => {
+      if (line === '←') {
+        return `<div class="sign-arrow" aria-hidden="true">←</div>`;
+      }
+      return `<div class="sign-line">${highlightSnippetsInParagraph(line, highlightSnippets)}</div>`;
+    })
+    .join('');
+
+  const plaqueClass = style === 'notice' ? 'sign-plaque sign-plaque-notice' : 'sign-plaque sign-plaque-peach';
+  return `
+    <div class="sign-visual-wrap">
+      <div class="${plaqueClass}">
+        ${bodyHtml}
+      </div>
+    </div>
+  `;
 }
 
 /**

@@ -177,6 +177,8 @@ export function parseExamCsv(rawText) {
     'ten_doan_van',
   ]);
   const colPassageId = findColumnIndex(normalizedHeaders, ['passage_id', 'reading_id', 'ma_doan']);
+  const colImage = findColumnIndex(normalizedHeaders, ['image', 'img', 'image_url', 'hinh_anh', 'anh']);
+  const colSignStyle = findColumnIndex(normalizedHeaders, ['sign_style', 'sign_type', 'kieu_bien_bao']);
 
   if (colQuestion === -1 || colA === -1 || colB === -1) {
     throw new Error(
@@ -197,9 +199,16 @@ export function parseExamCsv(rawText) {
     const rawPassageCell = colPassage >= 0 ? (cells[colPassage] || '').trim() : '';
     const rawTitleCell = colPassageTitle >= 0 ? (cells[colPassageTitle] || '').trim() : '';
     const rawPassageIdCell = colPassageId >= 0 ? (cells[colPassageId] || '').trim() : '';
+    const rawImageCell = colImage >= 0 ? (cells[colImage] || '').trim() : '';
+    const rawSignStyleCell = colSignStyle >= 0 ? (cells[colSignStyle] || '').trim().toLowerCase() : '';
+    const isSignRow = Boolean(rawImageCell || rawSignStyleCell);
 
     // Allow passage-only header rows (where Passage is filled but Question is empty)
-    if (rawPassageCell) {
+    if (isSignRow) {
+      activePassage = rawPassageCell.replace(/\\n/g, '\n');
+      activePassageTitle = rawTitleCell;
+      activePassageId = '';
+    } else if (rawPassageCell) {
       if (rawPassageCell === '-' || rawPassageCell.toUpperCase() === 'NONE') {
         activePassage = '';
         activePassageTitle = '';
@@ -254,8 +263,8 @@ export function parseExamCsv(rawText) {
     const explanation = colExplanation >= 0 ? (cells[colExplanation] || '').trim() : '';
     const hint = colHint >= 0 ? (cells[colHint] || '').trim() : '';
 
-    const hasPassage = Boolean(activePassage);
-    const isCloze = hasPassage && hasNumberedClozeBlanks(activePassage);
+    const hasPassage = Boolean(activePassage) || isSignRow;
+    const isCloze = !isSignRow && hasPassage && hasNumberedClozeBlanks(activePassage);
 
     questions.push({
       id: generateId('q'),
@@ -267,15 +276,23 @@ export function parseExamCsv(rawText) {
       note,
       explanation: explanation || note,
       ...(hint ? { hint } : {}),
-      ...(hasPassage
+      ...(isSignRow
         ? {
-            kind: isCloze ? 'cloze' : 'reading',
+            kind: 'sign',
+            image: rawImageCell,
+            signStyle: rawSignStyleCell || (rawImageCell ? 'image' : 'peach'),
             passage: activePassage,
             passageTitle: activePassageTitle,
-            passageId: activePassageId,
-            ...(isCloze ? { blankNumber: parsedNum } : {}),
           }
-        : { kind: 'fill' }),
+        : hasPassage
+          ? {
+              kind: isCloze ? 'cloze' : 'reading',
+              passage: activePassage,
+              passageTitle: activePassageTitle,
+              passageId: activePassageId,
+              ...(isCloze ? { blankNumber: parsedNum } : {}),
+            }
+          : { kind: 'fill' }),
     });
   }
 

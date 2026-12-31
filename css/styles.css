@@ -1712,6 +1712,84 @@ button {
   grid-template-columns: 1fr;
 }
 
+/* Sign / Notice Visual Cards (B1 Signs Reading) */
+.passage-card.is-sign-card .passage-body {
+  max-height: none;
+  overflow: visible;
+  padding-right: 0;
+}
+
+.sign-visual-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 6px 0 4px;
+}
+
+.sign-image {
+  display: block;
+  max-width: 100%;
+  max-height: 290px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  padding: 6px;
+  box-shadow: var(--shadow-md);
+}
+
+.sign-plaque {
+  width: 100%;
+  max-width: 380px;
+  padding: 24px 22px;
+  text-align: center;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: calc(var(--reading-font-size, 16px) + 2px);
+  font-weight: 700;
+  line-height: 1.45;
+  color: #1c1917;
+  border-radius: 8px;
+}
+
+.sign-plaque-peach {
+  background: linear-gradient(155deg, #f8d4bc 0%, #f3c2a1 55%, #e8ae88 100%);
+  border: 2px solid #d99b72;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 0 rgba(160, 92, 48, 0.25), var(--shadow-md);
+}
+
+.sign-plaque-notice {
+  background: #ffffff;
+  border: 2.5px solid #4a76a8;
+  box-shadow: var(--shadow-sm);
+}
+
+.sign-line {
+  margin: 2px 0;
+}
+
+.sign-arrow {
+  font-size: 24px;
+  line-height: 1.1;
+  color: #2b6cb0;
+  margin: 4px 0;
+}
+
+.sign-clue-callout {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--amber-soft);
+  border: 1px solid var(--hint-border);
+  font-size: 13.5px;
+  color: var(--text-primary);
+  text-align: center;
+  animation: fadeUp 140ms ease-out;
+}
+
 @media (min-width: 920px) {
   .quiz-workspace.has-passage {
     display: grid;

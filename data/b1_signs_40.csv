@@ -1,0 +1,99 @@
+﻿ID,Sign_Style,Image,Passage,Question,Option_A,Option_B,Option_C,Option_D,Correct_Answer,Hint,Note
+1,image,data/images/signs/sign_01.jpg,"PLEASE
+KEEP THIS DRIVEWAY ENTRANCE CLEAR",Read the sign and choose the best answer:,Always keep this door open.,Do not park in front of this entrance.,Permission is needed to park here.,Only use this entrance in an emergency.,B,KEEP THIS DRIVEWAY ENTRANCE CLEAR,"""Keep ... entrance clear"" nghĩa là giữ lối ra vào thông thoáng, không đỗ xe chắn trước cửa."
+2,peach,,"MACHINE
+OUT OF ORDER
+DRINKS AVAILABLE AT BAR",Read the sign and choose the best answer:,Drinks cannot be ordered at the bar.,Use this machine when the bar is closed.,There is a drinks machine in the bar.,This machine is not working at the moment.,D,OUT OF ORDER,"Cụm ""out of order"" có nghĩa là máy bị hỏng / hiện không hoạt động."
+3,peach,,"Please show
+the librarian
+all books
+when you leave the library",Read the sign and choose the best answer:,The librarian needs to see your books before you go.,Make sure you take all your books with you.,Return your books before you leave the library.,The librarian will show you where to put your books.,A,show the librarian all books when you leave,"""Show the librarian all books when you leave"" = thủ thư cần xem sách của bạn trước khi bạn rời đi."
+4,peach,,"Keep this door locked
+when room not in use",Read the sign and choose the best answer:,This room cannot be used at present.,This door must always be kept locked.,Lock the room when it is not being used.,Keep the key to this door in the room.,C,Keep this door locked|when room not in use,"Khóa cửa phòng khi không có người sử dụng (""when room not in use"")."
+5,peach,,"Supersaver
+Tickets cannot be
+used on Fridays",Read the sign and choose the best answer:,Supersaver tickets can be used every day except Fridays.,You need a special ticket to travel on a Friday.,Supersaver tickets cannot be bought before the weekend.,You can save money by traveling on a Friday.,A,cannot be used on Fridays,Vé Supersaver không dùng được vào thứ Sáu = dùng được tất cả các ngày trừ thứ Sáu.
+6,peach,,"DO NOT LEAVE
+YOUR BAGS IN
+THE CORRIDOR",Read the sign and choose the best answer:,Do not forget to put your luggage outside your room.,Keep the corridor clear of luggage.,Bags left in the corridor will be removed.,Bags will be collected from the corridor.,B,DO NOT LEAVE|IN THE CORRIDOR,"Không để túi/hành lý ngoài hành lang = giữ hành lang sạch thoáng, không để hành lý."
+7,peach,,"PLEASE USE
+THE UPSTAIRS WAITING ROOM
+IF YOU HAVE AN APPOINTMENT
+WITH THE NURSE",Read the sign and choose the best answer:,Wait upstairs to see the nurse.,Go upstairs to make an appointment with the nurse.,The nurse will tell you when it is your turn.,The nurse can only see patients with appointments.,A,THE UPSTAIRS WAITING ROOM|WITH THE NURSE,Dùng phòng chờ trên lầu nếu có hẹn với y tá = chờ ở trên lầu để gặp y tá.
+8,peach,,"PICK YOUR OWN
+FRUIT AND PAY
+INSIDE SHOP",Read the sign and choose the best answer:,Do not touch the fruit before paying for it.,Damaged fruit must be paid for.,Self-service fruit is cheaper.,Choose your fruit and then pay for it.,D,PICK YOUR OWN FRUIT|PAY INSIDE SHOP,"""Pick your own fruit and pay inside shop"" = tự chọn trái cây rồi vào trong tiệm thanh toán."
+9,image,data/images/signs/sign_09.jpg,SILENCE — EXAMINATION IN PROGRESS — NO ENTRY,Read the sign and choose the best answer:,Please be quiet while people are taking their examination.,Do not talk to the examiner.,Do not speak during the examination.,The examiner will tell you when you can talk.,A,SILENCE — EXAMINATION IN PROGRESS,"Biển đặt ngoài cửa phòng thi (có ""NO ENTRY"") nhắc mọi người giữ yên lặng khi bên trong đang thi."
+10,peach,,"WE ONLY REPAIR
+COMPUTERS
+WHICH WERE
+BOUGHT HERE",Read the sign and choose the best answer:,Bring your computer here for repairs.,We will not mend computers bought from other shops.,We charge to repair computers not bought here.,Computers bought here never need repairing.,B,ONLY REPAIR|WHICH WERE BOUGHT HERE,Chỉ sửa máy tính mua tại đây = sẽ không sửa (mend) máy tính mua từ cửa hàng khác.
+11,peach,,"BRIGHTSON'S
+TRAVEL AGENCY
+Our new entrance
+is between the bank and the library",Read the sign and choose the best answer:,The entrance to the bank is through the library.,The travel agency has moved its entrance.,The library is now a travel agency.,The travel agency is no longer open.,B,Our new entrance,"""Our new entrance is..."" cho biết công ty du lịch đã dời vị trí lối vào mới."
+12,peach,,"Add your name
+to this list
+if you want to
+go on the trip",Read the sign and choose the best answer:,This list shows who has been chosen to go on the trip.,This list should be signed by people wanting to go on the trip.,Check the list for information if you are going on the trip.,"If you find your name on this list, you can go on the trip.",B,Add your name|if you want to go on the trip,Ghi tên vào danh sách nếu muốn tham gia chuyến đi = những người muốn đi cần ký/ghi tên vào danh sách này.
+13,peach,,"FROM 17 SEPTEMBER
+PLEASE USE
+THE NEW
+TICKET OFFICE",Read the sign and choose the best answer:,The new ticket office is now open.,There will be two ticket offices after 17 September.,This ticket office will be closed for one day.,This ticket office will be closed on 16 September.,D,FROM 17 SEPTEMBER|THE NEW TICKET OFFICE,Từ ngày 17/9 dùng phòng vé mới → phòng vé cũ này đóng cửa từ cuối ngày 16/9.
+14,peach,,"WE REGRET
+WE CANNOT ACCEPT
+PAYMENT BY CREDIT CARD
+FOR SALE UNDER £ 10",Read the sign and choose the best answer:,"If you spend less than £10, you cannot pay by credit card.",We prefer cash for large sales.,We make a charge if you pay by credit card.,"If you spend more than £ 10, you must pay by credit card.",A,CANNOT ACCEPT PAYMENT BY CREDIT CARD|UNDER £ 10,Không nhận thanh toán thẻ tín dụng cho đơn hàng dưới 10 bảng Anh.
+15,peach,,"SORRY
+NO DOGS
+UNLESS CARRIED",Read the sign and choose the best answer:,Dogs must wait outside.,Dogs must walk with their owners.,Dogs must be kept on a chain.,Dogs must be held.,D,UNLESS CARRIED,"""Unless carried"" (trừ khi được bế/ôm trên tay) đồng nghĩa với ""Dogs must be held""."
+16,peach,,"ALL PRICES
+REDUCED
+THIS WEEK",Read the sign and choose the best answer:,Everything is cheaper this week.,No extra charges next week.,Usual prices this week.,Cheaper prices next week.,A,ALL PRICES REDUCED THIS WEEK,Tất cả giá đều được giảm trong tuần này = mọi thứ đều rẻ hơn tuần này.
+17,peach,,"WE CAN
+DELIVER YOUR
+GROCERIES",Read the sign and choose the best answer:,You can send your groceries from here.,You can store your groceries here.,You can get your free groceries here.,You can have your groceries sent to you.,D,DELIVER YOUR GROCERIES,"Cửa hàng có thể giao hàng tạp hóa = bạn có thể nhờ gửi hàng tới tận nơi (""have your groceries sent to you"")."
+18,peach,,"TWO JACKETS
+CLEANED FOR THE
+PRICE OF ONE",Read the sign and choose the best answer:,Cleaning now costs twice as much.,Cleaning costs are now cheaper.,Cleaning costs are going up.,Cleaning costs will stay the same.,B,TWO JACKETS|PRICE OF ONE,Giặt 2 chiếc áo khoác với giá bằng 1 chiếc → chi phí giặt hiện đang rẻ hơn.
+19,peach,,"PARKING SPACE
+FOR
+STATION USERS
+ONLY",Read the sign and choose the best answer:,You must pay to park here.,If you use the train you can park here.,This space is for railway officials.,No one is allowed to park here.,B,STATION USERS ONLY,Chỗ đậu xe chỉ dành cho hành khách sử dụng nhà ga (người đi tàu).
+20,peach,,"PASSENGERS MUST
+BE IN POSSESSION OF
+A TICKET BEFORE
+TRAVELLING",Read the sign and choose the best answer:,You can buy your ticket during the journey.,You pay when you get off.,You have to book a seat before traveling.,You have to buy a ticket before your journey.,D,IN POSSESSION OF A TICKET BEFORE TRAVELLING,"""Be in possession of a ticket before travelling"" = phải có/mua vé trước chuyến đi."
+21,image,data/images/signs/sign_21.jpg,BUS RULES: 1) Sit in assigned seat 2) Use inside voice 3) Hands & feet to self 4) Respect quiet signal 5) Save snacks for later,Read the sign and choose the best answer:,Passengers are allowed to change their seats.,Passengers are allowed to eat snacks on the bus.,Passengers can make noise on the bus.,Passengers have to follow the bus rules.,D,"BUS RULES (Sit in assigned seat, Use inside voice, Save snacks for later)","Bảng liệt kê 5 nội quy xe buýt (ngồi đúng chỗ, nói nhỏ, để đồ ăn ăn sau) → A, B, C đều sai, D đúng."
+22,image,data/images/signs/sign_22.jpg,IF DOOR DOES NOT OPEN — DO NOT ENTER,Read the sign and choose the best answer:,Knock the door if you want to enter when it does not open.,Open the door when you want to enter.,You are not allowed to enter when the door does not open.,You are not allowed to enter if the door is open.,C,IF DOOR DOES NOT OPEN — DO NOT ENTER,"Nếu cửa không mở thì không được vào (""You are not allowed to enter when the door does not open"")."
+23,image,data/images/signs/sign_23.png,FLOODING AHEAD — TURN AROUND — DON'T DROWN,Read the sign and choose the best answer:,It's unsafe to go ahead because the area is flooding.,You will be drown if you turn around.,You should go ahead if you want to avoid flooding area.,"If you can swim, you can go ahead.",A,FLOODING AHEAD — TURN AROUND — DON'T DROWN,"Phía trước đang ngập lụt, hãy quay đầu lại kẻo nguy hiểm → đi tiếp sẽ không an toàn."
+24,image,data/images/signs/sign_24.png,Children's play area — No dogs allowed,Read the sign and choose the best answer:,This is dogs' play area.,Children can play with dogs in this area.,Dogs are not allowed to enter this area.,People can take their dogs with them in this area.,C,No dogs allowed,"Khu vui chơi trẻ em — ""No dogs allowed"" (không cho phép chó vào khu vực này)."
+25,image,data/images/signs/sign_25.png,LONG SLEEVE SHIRT AND TROUSERS MUST BE WORN,Read the sign and choose the best answer:,People must wear long sleeve shirt and trousers in this area.,People must wear casual clothes in this area except long sleeve shirt and trousers.,People have to wear formal clothes in this area except long sleeve shirt and trousers.,Long sleeve shirt and trousers should be worn in this area.,A,MUST BE WORN,"Biển dùng ""MUST BE WORN"" (bắt buộc phải mặc áo dài tay và quần dài), khớp với ""must wear"" ở câu A (câu D dùng ""should"" nhẹ nghĩa hơn)."
+26,image,data/images/signs/sign_26.png,SLOW — CHILDREN AT PLAY,Read the sign and choose the best answer:,Pay attention to the kids when you are playing.,You have to slow down your speed and be careful when you are driving in this area.,You are not allowed to drive in this area.,Driving is prohibited in this area.,B,SLOW — CHILDREN AT PLAY,Biển cảnh báo đi chậm vì có trẻ em đang chơi → cần giảm tốc độ và lái xe cẩn thận.
+27,image,data/images/signs/sign_27.png,"NO SMOKING, EATING OR DRINKING",Read the sign and choose the best answer:,This area is for smoking only.,This area is for eating only.,This area is for drinking only.,"You are not allowed to smoke, eat and drink in this area.",D,"NO SMOKING, EATING OR DRINKING","Biển cấm cả 3 hành động: không hút thuốc, không ăn và không uống tại khu vực này."
+28,image,data/images/signs/sign_28.png,NO ALCOHOL PERMITTED ON THIS SITE,Read the sign and choose the best answer:,Only adults are permitted to drink alcohol on this site.,People under 18 are not allowed to drink alcohol on this site.,No one can drink alcohol on this site.,You are permitted to buy alcohol on this site.,C,NO ALCOHOL PERMITTED ON THIS SITE,"Không cho phép rượu bia tại khu vực này (áp dụng với tất cả mọi người, không phân biệt tuổi)."
+29,image,data/images/signs/sign_29.png,NO HITCH HIKING,Read the sign and choose the best answer:,People will give you a free drive when they see this sign.,Drivers won't stop when you want to hitchhike here.,You are allowed to hitchhike when you see this sign.,Hitch hiking is accepted here.,B,NO HITCH HIKING,"""Hitchhiking"" là vẫy xe đi nhờ → biển cấm đi nhờ xe nghĩa là tài xế sẽ không dừng đón."
+30,image,data/images/signs/sign_30.jpg,"FOR YOUR CHILD'S SAFETY, ALL PARENTS & VISITORS MUST SIGN IN AT THE OFFICE & RECEIVE A PASS IN ORDER TO ENTER THE SCHOOL",Read the sign and choose the best answer:,Parents and visitors are free to enter the school.,Visitors have to sign in at the office to enter the school.,Parents don't have to sign in at the office to enter the school.,All parents and visitors have to sign in to receive a pass at the office in order to enter the school.,D,ALL PARENTS & VISITORS MUST SIGN IN AT THE OFFICE & RECEIVE A PASS,Câu D diễn đạt đầy đủ nhất cả phụ huynh lẫn khách đều phải ký tên nhận thẻ ra vào tại văn phòng.
+31,image,data/images/signs/sign_31.png,NOTICE — STUDENT MUST TURN OFF CELLULAR PHONES BEFORE ENTERING SCHOOL BUILDING,Read the sign and choose the best answer:,Students can use their cell phones outside the school campus.,Students are allowed to use cell phones in the school campus.,Students have to submit their cell phones at the school gate before they enter the school campus.,Parents should keep their children's cell phones before their children enter the school.,A,TURN OFF CELLULAR PHONES BEFORE ENTERING SCHOOL BUILDING,Học sinh phải tắt điện thoại trước khi vào tòa nhà trường (không bắt nộp hay giao phụ huynh) → chỉ được dùng bên ngoài khuôn viên.
+32,image,data/images/signs/sign_32.png,NO PARKING — BUS LOADING ZONE,Read the sign and choose the best answer:,There is no parking left in this area.,This parking zone is used only for buses.,Bus drivers are not allowed to stop here.,This parking zone is used only for loading goods.,B,BUS LOADING ZONE,"""Bus loading zone"" là khu vực dừng/đậu chỉ dành riêng cho xe buýt đón trả khách."
+33,image,data/images/signs/sign_33.png,DANGER — Falling hazard. Work at a safe distance. Use safety belt.,Read the sign and choose the best answer:,It won't hurt if you are falling down.,This area of work is safe.,You will be in danger of falling if you don't work at a safe distance and don't use safety belt.,You don't need to use a safety belt when you work on this site.,C,Falling hazard. Work at a safe distance. Use safety belt.,Nguy cơ té ngã → bạn sẽ gặp nguy hiểm nếu không giữ khoảng cách an toàn và không đeo dây an toàn.
+34,image,data/images/signs/sign_34.jpg,NO PARKING — 7AM - 6PM MON THRU FRI — CONSTRUCTION,Read the sign and choose the best answer:,Drivers can park in this area after 6 PM on Saturday and Sunday.,Parking time in this area is from 7 AM to 6 PM Monday to Friday.,Drivers are allowed to park their cars in this area before 7 AM and after 6 PM.,Parking is not allowed in this area from 7AM to 6 PM Monday through Friday.,D,NO PARKING — 7AM - 6PM MON THRU FRI,"Câu D khớp chính xác tuyệt đối: cấm đậu xe từ 7 giờ sáng đến 6 giờ chiều, từ thứ Hai đến thứ Sáu."
+35,image,data/images/signs/sign_35.jpg,Danger: Highly flammable — No smoking or naked lights,Read the sign and choose the best answer:,Avoid smoking and naked lights because this area is highly flammable.,This is a non-smoker area.,Naked lights aren't allowed to be used in this area.,Smokers should use naked lights to light their cigarettes in this area.,A,Highly flammable — No smoking or naked lights,"Câu A đầy đủ cả hai ý cấm hút thuốc / lửa trần và lý do khu vực rất dễ cháy (""highly flammable"")."
+36,notice,,"TO STOP DAILY PAPER
+DELIVERIES FIVE
+DAYS WARNING MUST
+BE GIVEN",Read the sign and choose the best answer:,We cannot deliver papers over the weekend.,We plan to stop delivering papers five days from now.,You must tell us five days early if you don't want papers.,Please tell us if you don't want papers at the weekend.,C,STOP DAILY PAPER DELIVERIES|FIVE DAYS WARNING,"Muốn dừng giao báo hằng ngày thì phải báo trước 5 ngày (""five days warning must be given"")."
+37,notice,,"THIS HOSPITAL HAS
+NO EMERGENCY
+DEPARTMENT",Read the sign and choose the best answer:,Accident patients are not admitted here.,The emergency department is closed.,This hospital only accepts accident patients.,Contact this hospital in an emergency.,A,NO EMERGENCY DEPARTMENT,Bệnh viện này không có khoa cấp cứu → bệnh nhân tai nạn cấp cứu sẽ không được tiếp nhận tại đây.
+38,notice,,"A FAMILY TICKET
+CUTS COST",Read the sign and choose the best answer:,Family tickets save time.,Family tickets save money.,Family tickets may be more expensive.,Family tickets have gone down in price.,B,CUTS COST,"""Cut cost"" nghĩa là giảm chi phí = tiết kiệm tiền (""save money"")."
+39,notice,,"PUBLIC MEETING
+←
+TO DISCUSS
+PROPOSED MOTORWAY",Read the sign and choose the best answer:,Many people don't want a motorway.,Building the motorway starts today.,People are going to talk about building a motorway.,Everyone travelling on the motorway should meet here.,C,TO DISCUSS|PROPOSED MOTORWAY,"Cuộc họp công khai để thảo luận về tuyến đường cao tốc dự kiến xây (""talk about building a motorway"")."
+40,notice,,"THE MANAGEMENT
+DOES NOT ACCEPT
+RESPONSIBILITY FOR
+PROPERTY LEFT IN
+THE DINING ROOM",Read the sign and choose the best answer:,You cannot bring your luggage into the dining room.,You must look after your things yourself.,You should give your things to the manager.,You should lock things in your suitcase.,B,DOES NOT ACCEPT RESPONSIBILITY FOR PROPERTY LEFT,Ban quản lý không chịu trách nhiệm với tài sản bỏ quên trong phòng ăn → bạn phải tự trông giữ đồ của mình.

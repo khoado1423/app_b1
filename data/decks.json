@@ -1,5 +1,11 @@
 [
   {
+    "id": "deck_b1_signs_40",
+    "title": "B1 Signs — Đọc hiểu biển báo (40 câu)",
+    "description": "40 câu đọc hiểu biển báo HUTECH có hình ảnh minh họa (ID 1–40).",
+    "file": "b1_signs_40.csv"
+  },
+  {
     "id": "deck_text5_our_school_newspaper",
     "title": "text5 our school newspaper",
     "description": "1 đoạn văn đọc hiểu · 5 câu hỏi (ID 1–5).",

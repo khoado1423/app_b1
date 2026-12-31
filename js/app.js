@@ -19,6 +19,7 @@ import {
   renderPassageWithBlanks,
   renderReadingPassage,
   renderSentenceWithBlank,
+  renderSignCard,
   resolveEvidenceSnippets,
 } from './utils.js';
 import {
@@ -253,7 +254,7 @@ function renderHome() {
   const hasFill = allDecks.some((d) => detectDeckType(d) === 'fill');
   const hasReading = allDecks.some((d) => {
     const t = detectDeckType(d);
-    return t === 'reading' || t === 'cloze';
+    return t === 'reading' || t === 'cloze' || t === 'sign';
   });
 
   // Show category filter tabs only when both Fill-in-blank and Reading decks exist
@@ -271,7 +272,7 @@ function renderHome() {
   const decks = allDecks.filter((deck) => {
     if (state.deckTypeFilter === 'all') return true;
     const t = detectDeckType(deck);
-    if (state.deckTypeFilter === 'reading') return t === 'reading' || t === 'cloze';
+    if (state.deckTypeFilter === 'reading') return t === 'reading' || t === 'cloze' || t === 'sign';
     return t === 'fill';
   });
 
@@ -290,11 +291,13 @@ function renderHome() {
         const passages = deckType === 'reading' || deckType === 'cloze' ? groupPassages(deck.questions || []) : [];
 
         const typeBadge =
-          deckType === 'reading'
-            ? `<span class="chip chip-accent">Đọc hiểu${passages.length > 1 ? ` · ${passages.length} đoạn` : ''}</span>`
-            : deckType === 'cloze'
-              ? `<span class="chip chip-accent">Đoạn văn Cloze</span>`
-              : `<span class="chip">Điền từ</span>`;
+          deckType === 'sign'
+            ? `<span class="chip chip-accent">Đọc hiểu · Biển báo</span>`
+            : deckType === 'reading'
+              ? `<span class="chip chip-accent">Đọc hiểu${passages.length > 1 ? ` · ${passages.length} đoạn` : ''}</span>`
+              : deckType === 'cloze'
+                ? `<span class="chip chip-accent">Đoạn văn Cloze</span>`
+                : `<span class="chip">Điền từ</span>`;
 
         const adminActions = state.adminMode
           ? `
@@ -802,9 +805,10 @@ function renderQuiz() {
     }
   }
 
-  // Reading Comprehension OR Cloze Passage Pane
-  const hasPassage = Boolean((q.passage || '').trim());
-  const isCloze = hasPassage && (q.kind === 'cloze' || hasNumberedClozeBlanks(q.passage));
+  // Reading Comprehension, Cloze Passage, OR Sign / Notice Card Pane
+  const isSign = q.kind === 'sign' || Boolean((q.image || '').trim());
+  const hasPassage = isSign || Boolean((q.passage || '').trim());
+  const isCloze = !isSign && hasPassage && (q.kind === 'cloze' || hasNumberedClozeBlanks(q.passage));
   const isReading = hasPassage && !isCloze;
   const hintActive = isReading && isHintShowingForQuestion(q, showFeedback);
 
@@ -812,7 +816,11 @@ function renderQuiz() {
   if (isReading) {
     hintBtn.classList.remove('hidden');
     hintBtn.classList.toggle('active', hintActive);
-    $('toggleHintText').textContent = hintActive ? 'Đang tô đậm gợi ý' : 'Gợi ý đoạn văn';
+    $('toggleHintText').textContent = hintActive
+      ? 'Đang hiện gợi ý'
+      : isSign
+        ? 'Gợi ý biển báo'
+        : 'Gợi ý đoạn văn';
   } else {
     hintBtn.classList.add('hidden');
   }
@@ -822,23 +830,28 @@ function renderQuiz() {
   const passageCard = $('passageCard');
 
   workspaceEl.classList.toggle('has-passage', hasPassage);
+  passageCard.classList.toggle('is-sign-card', isSign);
   if (mainEl) mainEl.classList.toggle('wide-reading', hasPassage);
 
   if (hasPassage) {
     passageCard.classList.remove('hidden');
-    const passageGroups = groupPassages(session.questions);
-    const currentKey = q.passageId || `${q.passageTitle || ''}::${q.passage.slice(0, 120)}`;
+    const passageGroups = isSign ? [] : groupPassages(session.questions);
+    const currentKey = isSign
+      ? `sign_${q.id}`
+      : q.passageId || `${q.passageTitle || ''}::${(q.passage || '').slice(0, 120)}`;
     const groupIdx = passageGroups.findIndex((g) => g.key === currentKey);
     const switchedPassage = state.lastRenderedPassageKey !== currentKey;
 
-    $('passageBadge').textContent = isCloze
-      ? 'Đoạn văn Cloze'
-      : passageGroups.length > 1 && groupIdx >= 0
-        ? `Đoạn văn ${groupIdx + 1} / ${passageGroups.length}`
-        : 'Đoạn văn đọc hiểu';
+    $('passageBadge').textContent = isSign
+      ? `Biển báo · Câu #${q.sourceId || idx + 1}`
+      : isCloze
+        ? 'Đoạn văn Cloze'
+        : passageGroups.length > 1 && groupIdx >= 0
+          ? `Đoạn văn ${groupIdx + 1} / ${passageGroups.length}`
+          : 'Đoạn văn đọc hiểu';
 
     const titleEl = $('passageTitle');
-    if (q.passageTitle && q.passageTitle !== 'Đoạn văn đọc hiểu' && q.passageTitle !== 'Đoạn văn Cloze') {
+    if (!isSign && q.passageTitle && q.passageTitle !== 'Đoạn văn đọc hiểu' && q.passageTitle !== 'Đoạn văn Cloze') {
       titleEl.textContent = q.passageTitle;
       titleEl.classList.remove('hidden');
     } else {
@@ -846,7 +859,10 @@ function renderQuiz() {
     }
 
     const bodyEl = $('passageBody');
-    if (isCloze) {
+    if (isSign) {
+      const snippets = hintActive ? resolveEvidenceSnippets(q) : [];
+      bodyEl.innerHTML = renderSignCard(q, snippets);
+    } else if (isCloze) {
       const blankValues = {};
       for (const item of session.questions) {
         if (!item.blankNumber) continue;
@@ -872,9 +888,14 @@ function renderQuiz() {
       }
     }
 
+    // Hide expand/collapse toggle on sign cards since signs are compact
+    $('togglePassageBtn').classList.toggle('hidden', isSign);
+    $('passageFontDecBtn').classList.toggle('hidden', isSign && Boolean(q.image));
+    $('passageFontIncBtn').classList.toggle('hidden', isSign && Boolean(q.image));
+
     state.lastRenderedPassageKey = currentKey;
     applyPassageVisualState();
-    if (hintActive) {
+    if (hintActive && !isSign) {
       requestAnimationFrame(scrollPassageToHighlight);
     }
   } else {
@@ -1553,7 +1574,8 @@ function bindEvents() {
     if (!deck) return;
 
     if (action === 'start') {
-      const passages = groupPassages(deck.questions || []);
+      const deckType = detectDeckType(deck);
+      const passages = deckType === 'reading' || deckType === 'cloze' ? groupPassages(deck.questions || []) : [];
       if (deck.questions.length > LARGE_DECK_THRESHOLD || passages.length >= 2) {
         openPracticeModal(deck);
       } else {

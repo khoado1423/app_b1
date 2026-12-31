@@ -37,6 +37,7 @@ def inspect_csv(csv_path: pathlib.Path):
     reader = csv.DictReader(text.splitlines(), delimiter=delimiter)
     ids = []
     passages = set()
+    has_signs = False
     count = 0
     for row in reader:
         q_val = ""
@@ -46,12 +47,15 @@ def inspect_csv(csv_path: pathlib.Path):
             if not k:
                 continue
             kn = k.strip().lower()
+            val = (v or "").strip()
             if kn in ("question", "sentence", "prompt", "content", "text") and not q_val:
-                q_val = (v or "").strip()
+                q_val = val
             if kn in ("id", "no", "number", "stt") and not id_val:
-                id_val = (v or "").strip()
+                id_val = val
             if kn in ("passage", "reading", "reading_passage", "doan_van", "bai_doc") and not p_val:
-                p_val = (v or "").strip()
+                p_val = val
+            if kn in ("image", "img", "sign_style", "sign_type") and val:
+                has_signs = True
         if p_val and p_val != "-" and p_val.upper() != "NONE":
             passages.add(p_val[:120])
         if q_val:
@@ -60,7 +64,7 @@ def inspect_csv(csv_path: pathlib.Path):
                 ids.append(id_val)
 
     id_range = f" (ID {ids[0]}–{ids[-1]})" if len(ids) >= 2 and ids[0] != ids[-1] else ""
-    return count, id_range, len(passages)
+    return count, id_range, len(passages), has_signs
 
 
 def sync_manifest():
@@ -80,17 +84,18 @@ def sync_manifest():
     manifest = []
 
     for csv_file in csv_files:
-        count, id_range, passage_count = inspect_csv(csv_file)
+        count, id_range, passage_count, has_signs = inspect_csv(csv_file)
         if count == 0:
             print(f"[BO QUA] {csv_file.name} (khong co cau hoi hop le)")
             continue
 
         prev = existing_by_file.get(csv_file.name, {})
-        default_desc = (
-            f"{passage_count} đoạn văn đọc hiểu · {count} câu hỏi{id_range}."
-            if passage_count > 0
-            else f"{count} câu hỏi trắc nghiệm điền từ{id_range}."
-        )
+        if has_signs:
+            default_desc = f"{count} câu đọc hiểu biển báo có hình ảnh minh họa{id_range}."
+        elif passage_count > 0:
+            default_desc = f"{passage_count} đoạn văn đọc hiểu · {count} câu hỏi{id_range}."
+        else:
+            default_desc = f"{count} câu hỏi trắc nghiệm điền từ{id_range}."
         entry = {
             "id": prev.get("id") or slugify(csv_file.stem),
             "title": prev.get("title") or pretty_title(csv_file.stem),
@@ -98,7 +103,7 @@ def sync_manifest():
             "file": csv_file.name,
         }
         manifest.append(entry)
-        kind_tag = f", {passage_count} doan van" if passage_count > 0 else ""
+        kind_tag = ", bien bao" if has_signs else (f", {passage_count} doan van" if passage_count > 0 else "")
         print(f"[OK] {csv_file.name} -> {entry['title']} ({count} cau{kind_tag})")
 
     MANIFEST_PATH.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
