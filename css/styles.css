@@ -151,6 +151,48 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
+}
+
+.topbar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.main-nav-tabs {
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  padding: 3px;
+  gap: 2px;
+}
+
+.main-nav-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 4px 12px;
+  border-radius: var(--radius-full);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--transition);
+  white-space: nowrap;
+}
+
+.main-nav-tab:hover {
+  color: var(--text-primary);
+}
+
+.main-nav-tab.active {
+  background: var(--surface);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
 }
 
 .brand {
@@ -872,6 +914,504 @@ button {
 .history-fraction {
   font-size: 12px;
   color: var(--text-muted);
+}
+
+/* ==========================================================================
+   Email Writing Studio (Mini Composer, Hints, Diff, Accumulated Mistakes)
+   ========================================================================== */
+
+.email-page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.email-template-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.email-tpl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.email-tpl-chip:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.email-tpl-chip.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.email-tpl-del {
+  border: none;
+  background: none;
+  padding: 0 2px;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.email-tpl-del:hover {
+  color: var(--red);
+}
+
+.email-setup-card {
+  padding: 20px;
+  margin-bottom: 18px;
+}
+
+.email-setup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.email-setup-footer {
+  margin-top: 14px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Mini Email Window */
+.email-window {
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+}
+
+.email-window-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 18px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.email-window-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.mail-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.email-word-count {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.email-window-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.email-prompt-bubble {
+  margin: 14px 18px 0;
+  padding: 10px 14px;
+  border-radius: 12px 12px 12px 4px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.email-prompt-tag {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  padding-top: 2px;
+}
+
+.email-prompt-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-primary);
+  line-height: 1.5;
+}
+
+.email-meta-rows {
+  padding: 6px 18px 0;
+}
+
+.email-meta-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+}
+
+.email-meta-label {
+  width: 56px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.email-meta-value {
+  color: var(--text-primary);
+  min-width: 0;
+  word-break: break-word;
+}
+
+.email-hint-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 18px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+}
+
+.email-hint-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.email-hint-buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hint-chip-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-primary);
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.hint-chip-btn:hover {
+  border-color: var(--hint-border);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.hint-chip-accent {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.email-hint-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 18px;
+  background: var(--amber-soft);
+  border-bottom: 1px solid var(--hint-border);
+  animation: fadeUp 140ms ease-out;
+}
+
+.email-hint-preview-text {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.email-hint-snippet {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+}
+
+.email-hint-preview-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.email-compose-body {
+  padding: 14px 18px;
+}
+
+.email-textarea {
+  width: 100%;
+  min-height: 210px;
+  border: none;
+  outline: none;
+  resize: vertical;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 15.5px;
+  line-height: 1.75;
+}
+
+.email-model-peek {
+  margin: 0 18px 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.email-model-peek-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.email-model-pre {
+  margin: 0;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  color: var(--text-secondary);
+}
+
+.email-window-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+/* Email Evaluation & Diff */
+.email-result-card {
+  margin-top: 18px;
+  padding: 22px;
+  animation: fadeUp 180ms ease-out;
+}
+
+.email-result-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.email-result-headline {
+  margin: 2px 0 4px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.email-result-comment {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.email-score-badge {
+  flex-shrink: 0;
+  min-width: 84px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+}
+
+.email-score-num {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--accent);
+  line-height: 1.1;
+}
+
+.email-score-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.email-diff-section {
+  margin-top: 14px;
+}
+
+.email-diff-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.email-diff-box {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 15px;
+  line-height: 1.85;
+  word-wrap: break-word;
+}
+
+.diff-del {
+  background: var(--red-soft);
+  color: var(--red);
+  text-decoration: line-through;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.diff-ins {
+  background: var(--green-soft);
+  color: var(--green);
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.email-result-actions {
+  margin-top: 16px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Accumulated Mistakes List */
+.email-mistake-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mistake-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mistake-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--red);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mistake-card.mistake-missing {
+  border-left-color: var(--amber);
+}
+
+.mistake-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.mistake-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.repeat-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  background: var(--red-soft);
+  color: var(--red);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mistake-comparison {
+  font-size: 14.5px;
+  line-height: 1.55;
+  margin-bottom: 4px;
+}
+
+.mistake-context {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+@media (max-width: 640px) {
+  .brand-name {
+    display: none;
+  }
+
+  .email-textarea {
+    font-size: 16px;
+    min-height: 180px;
+  }
+
+  .email-result-top {
+    flex-direction: column;
+  }
+
+  .email-score-badge {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
 }
 
 .sub-panel {

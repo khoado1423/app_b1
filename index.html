@@ -22,13 +22,23 @@
     <!-- Top Minimalist Header -->
     <header class="topbar">
       <div class="topbar-inner">
-        <button id="brandBtn" class="brand" type="button" aria-label="Về trang chủ">
-          <span class="brand-mark" aria-hidden="true">
-            <span class="brand-blank"></span>
-          </span>
-          <span class="brand-name">Blankly</span>
-          <span class="brand-tag">English</span>
-        </button>
+        <div class="topbar-left">
+          <button id="brandBtn" class="brand" type="button" aria-label="Về trang chủ">
+            <span class="brand-mark" aria-hidden="true">
+              <span class="brand-blank"></span>
+            </span>
+            <span class="brand-name">Blankly</span>
+          </button>
+
+          <div class="main-nav-tabs" role="tablist" aria-label="Chế độ học">
+            <button id="tabPracticeBtn" class="main-nav-tab active" type="button" role="tab" aria-selected="true">
+              Trắc nghiệm
+            </button>
+            <button id="tabEmailBtn" class="main-nav-tab" type="button" role="tab" aria-selected="false">
+              Viết Email
+            </button>
+          </div>
+        </div>
 
         <nav class="topbar-actions" aria-label="Điều hướng chính">
           <button id="navHomeBtn" class="btn btn-ghost btn-sm hidden" type="button">
@@ -380,6 +390,202 @@
           <div id="reviewList" class="review-list"></div>
         </div>
       </section>
+
+      <!-- VIEW 5: EMAIL WRITING PRACTICE STUDIO -->
+      <section id="viewEmail" class="view hidden">
+        <div class="email-page-header">
+          <div>
+            <span class="eyebrow">Luyện viết B1</span>
+            <h1 class="page-title">Viết Email theo bài mẫu</h1>
+          </div>
+          <button id="toggleEmailSetupBtn" class="btn btn-secondary btn-sm" type="button">
+            + Nhập email mẫu mới
+          </button>
+        </div>
+
+        <!-- Template Picker Chips -->
+        <div id="emailTemplateChips" class="email-template-chips" aria-label="Chọn bài email mẫu"></div>
+
+        <!-- Direct Model Email Input Panel -->
+        <div id="emailSetupPanel" class="card email-setup-card hidden">
+          <div class="email-setup-header">
+            <h2 id="emailSetupHeading" class="section-title">Nhập bài email mẫu trực tiếp</h2>
+            <button id="closeEmailSetupBtn" class="icon-btn" type="button" aria-label="Đóng">✕</button>
+          </div>
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="emailTplSubject" class="form-label">Chủ đề Email (Subject)</label>
+              <input id="emailTplSubject" type="text" class="input" placeholder="VD: Re: Weekend Trip Plans" />
+            </div>
+            <div class="form-group">
+              <label for="emailTplTo" class="form-label">Người nhận (To — tùy chọn)</label>
+              <input id="emailTplTo" type="text" class="input" placeholder="VD: alex@email.com" />
+            </div>
+          </div>
+          <div class="form-group" style="margin-top: 12px;">
+            <label for="emailTplPrompt" class="form-label">Yêu cầu đề bài (tùy chọn)</label>
+            <input id="emailTplPrompt" type="text" class="input" placeholder="VD: Trả lời bạn về kế hoạch cuối tuần và đề xuất giờ gặp..." />
+          </div>
+          <div class="form-group" style="margin-top: 12px;">
+            <label for="emailTplBody" class="form-label">Nội dung bài Email mẫu (tiếng Anh)</label>
+            <textarea id="emailTplBody" class="textarea" rows="8" placeholder="Dear Alex,&#10;&#10;Thank you so much for your email...&#10;&#10;Best regards,&#10;Minh"></textarea>
+          </div>
+          <div class="email-setup-footer">
+            <button id="cancelEmailSetupBtn" class="btn btn-ghost btn-sm" type="button">Hủy</button>
+            <button id="saveEmailTplBtn" class="btn btn-primary btn-sm" type="button">Lưu mẫu &amp; Bắt đầu viết →</button>
+          </div>
+        </div>
+
+        <!-- Mini Email Composer Window -->
+        <article id="emailComposerCard" class="card email-window">
+          <div class="email-window-bar">
+            <div class="email-window-title">
+              <span class="mail-dot" aria-hidden="true"></span>
+              <span>Thư mới</span>
+              <span id="emailWordProgress" class="email-word-count">0 / 0 từ</span>
+            </div>
+            <div class="email-window-actions">
+              <button id="editCurrentEmailTplBtn" class="text-btn" type="button">Sửa bài mẫu</button>
+              <span class="dot-sep" aria-hidden="true">·</span>
+              <button id="resetEmailComposeBtn" class="text-btn" type="button">Viết lại</button>
+            </div>
+          </div>
+
+          <!-- Incoming Prompt Bubble (mini chat context) -->
+          <div id="emailPromptBubble" class="email-prompt-bubble hidden">
+            <span class="email-prompt-tag">Đề bài</span>
+            <p id="emailPromptText" class="email-prompt-text"></p>
+          </div>
+
+          <!-- Realistic Email Header Fields -->
+          <div class="email-meta-rows">
+            <div class="email-meta-row">
+              <span class="email-meta-label">Đến</span>
+              <span id="emailComposeTo" class="email-meta-value">friend@email.com</span>
+            </div>
+            <div class="email-meta-row">
+              <span class="email-meta-label">Chủ đề</span>
+              <strong id="emailComposeSubject" class="email-meta-value"></strong>
+            </div>
+          </div>
+
+          <!-- Contextual Hint Toolbar (+2, +5, +7, To Period) -->
+          <div class="email-hint-bar">
+            <span class="email-hint-label">💡 Gợi ý tiếp theo:</span>
+            <div class="email-hint-buttons">
+              <button type="button" class="hint-chip-btn" data-email-hint="2">+2 từ</button>
+              <button type="button" class="hint-chip-btn" data-email-hint="5">+5 từ</button>
+              <button type="button" class="hint-chip-btn" data-email-hint="7">+7 từ</button>
+              <button type="button" class="hint-chip-btn hint-chip-accent" data-email-hint="sentence">Tới dấu chấm (.)</button>
+            </div>
+            <span id="emailHintsUsedBadge" class="muted-count ml-auto">0 gợi ý</span>
+          </div>
+
+          <!-- Active Hint Preview Strip -->
+          <div id="emailHintPreview" class="email-hint-preview hidden" aria-live="polite">
+            <div class="email-hint-preview-text">
+              <span class="note-pill">Gợi ý</span>
+              <code id="emailHintSnippet" class="email-hint-snippet"></code>
+            </div>
+            <div class="email-hint-preview-actions">
+              <button id="insertEmailHintBtn" class="btn btn-secondary btn-sm" type="button">Chèn vào bài</button>
+              <button id="closeEmailHintBtn" class="icon-btn" type="button" aria-label="Ẩn gợi ý">✕</button>
+            </div>
+          </div>
+
+          <!-- Email Writing Textarea -->
+          <div class="email-compose-body">
+            <textarea
+              id="emailComposeInput"
+              class="email-textarea"
+              rows="9"
+              spellcheck="false"
+              placeholder="Bắt đầu viết email của bạn tại đây... (VD: Dear Alex,)"
+            ></textarea>
+          </div>
+
+          <!-- Optional Collapsible Model Peek -->
+          <div id="emailModelPeek" class="email-model-peek hidden">
+            <div class="email-model-peek-header">
+              <span class="eyebrow" style="margin: 0;">Bài Email mẫu</span>
+              <button id="closeEmailPeekBtn" class="text-btn" type="button">Ẩn bài mẫu</button>
+            </div>
+            <pre id="emailModelPeekText" class="email-model-pre"></pre>
+          </div>
+
+          <!-- Composer Footer -->
+          <div class="email-window-footer">
+            <button id="peekEmailModelBtn" class="btn btn-ghost btn-sm" type="button">Xem bài mẫu</button>
+            <button id="gradeEmailBtn" class="btn btn-primary" type="button">Gửi &amp; Chấm điểm →</button>
+          </div>
+        </article>
+
+        <!-- Evaluation & Diff Result Card -->
+        <article id="emailResultCard" class="card email-result-card hidden">
+          <div class="email-result-top">
+            <div>
+              <span class="eyebrow">Đánh giá so với bài mẫu</span>
+              <h2 id="emailResultHeadline" class="email-result-headline">Làm rất tốt!</h2>
+              <p id="emailResultComment" class="email-result-comment"></p>
+            </div>
+            <div class="email-score-badge">
+              <span id="emailResultPercent" class="email-score-num">0%</span>
+              <span class="email-score-sub">Độ khớp</span>
+            </div>
+          </div>
+
+          <div class="result-stats" style="max-width: none; margin: 16px 0;">
+            <div class="result-stat">
+              <span class="result-stat-value text-green" id="emailStatMatched">0</span>
+              <span class="result-stat-label">Từ khớp đúng</span>
+            </div>
+            <div class="result-stat">
+              <span class="result-stat-value text-red" id="emailStatWrong">0</span>
+              <span class="result-stat-label">Từ sai / dư</span>
+            </div>
+            <div class="result-stat">
+              <span class="result-stat-value" id="emailStatMissing">0</span>
+              <span class="result-stat-label">Từ còn thiếu</span>
+            </div>
+            <div class="result-stat">
+              <span class="result-stat-value" id="emailStatHints">0</span>
+              <span class="result-stat-label">Lần dùng gợi ý</span>
+            </div>
+          </div>
+
+          <div class="email-diff-section">
+            <div class="email-diff-legend">
+              <span>So sánh chi tiết:</span>
+              <span class="legend-item"><span class="diff-del">chữ gạch đỏ</span> = sai/dư</span>
+              <span class="legend-item"><span class="diff-ins">chữ xanh</span> = còn thiếu</span>
+            </div>
+            <div id="emailDiffOutput" class="email-diff-box"></div>
+          </div>
+
+          <div class="email-result-actions">
+            <button id="retryEmailBtn" class="btn btn-primary btn-sm" type="button">Viết lại bài này</button>
+            <button id="compareModelBtn" class="btn btn-secondary btn-sm" type="button">Xem lại bài mẫu</button>
+          </div>
+        </article>
+
+        <!-- Accumulated Mistakes List -->
+        <div id="emailMistakesSection" class="section-block">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">Danh sách lỗi sai tích lũy</h2>
+              <span id="emailMistakeCount" class="muted-count">Chưa có lỗi nào được ghi nhận</span>
+            </div>
+            <div class="email-mistake-controls">
+              <div class="filter-tabs">
+                <button id="mistakeFilterAllBtn" class="filter-tab active" type="button">Tất cả</button>
+                <button id="mistakeFilterRepeatBtn" class="filter-tab" type="button">Lặp lại</button>
+              </div>
+              <button id="clearEmailMistakesBtn" class="text-btn hidden" type="button">Xóa tất cả</button>
+            </div>
+          </div>
+          <div id="emailMistakesList" class="mistake-list"></div>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -467,6 +673,52 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js"></script>
+  <!-- Diagnostic Banner (shown only if opened via file:// or a script fails to load) -->
+  <div id="bootErrorBanner" class="hidden" style="position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:100;max-width:640px;width:calc(100% - 32px);padding:14px 18px;border-radius:12px;background:#ffe4e6;border:1px solid #fda4af;color:#9f1239;font-size:14px;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,0.12);"></div>
+
+  <script>
+    (function () {
+      var banner = document.getElementById('bootErrorBanner');
+      function showBootError(msg) {
+        if (!banner) return;
+        banner.innerHTML = msg;
+        banner.classList.remove('hidden');
+      }
+
+      if (window.location.protocol === 'file:') {
+        showBootError(
+          '<strong>Bạn đang mở trực tiếp file index.html (file://)</strong> nên trình duyệt chặn chạy JavaScript.<br>' +
+          'Hãy đóng tab này và <strong>nhấp đúp file start.bat</strong> trong thư mục <code>c:\\app_b1</code> để mở đúng qua <code>http://127.0.0.1:8000</code>.'
+        );
+        return;
+      }
+
+      window.addEventListener('error', function (ev) {
+        if (!window.__BLANKLY_LOADED__) {
+          showBootError('<strong>Lỗi tải ứng dụng:</strong> ' + (ev.message || 'Không thể chạy script') + '<br>Hãy nhấn <strong>Ctrl + Shift + R</strong> để tải lại sạch cache.');
+        }
+      });
+
+      setTimeout(function () {
+        if (!window.__BLANKLY_LOADED__ && banner && banner.classList.contains('hidden')) {
+          showBootError(
+            '<strong>Ứng dụng chưa khởi chạy được.</strong><br>' +
+            'Hãy đóng cửa sổ <code>start.bat</code> cũ, chạy lại <code>start.bat</code> rồi nhấn <strong>Ctrl + Shift + R</strong>.'
+          );
+        }
+      }, 2500);
+    })();
+  </script>
+  <script type="module">
+    import('./js/app.js?v=202606').catch(function (err) {
+      var banner = document.getElementById('bootErrorBanner');
+      if (banner) {
+        var msg = (err && err.message) ? err.message : String(err);
+        banner.innerHTML = '<strong>Lỗi tải JavaScript:</strong> <code>' + msg.replace(/</g, '&lt;') + '</code><br>Hãy chạy lại <code>start.bat</code> hoặc chụp ảnh lỗi này gửi mình nhé.';
+        banner.classList.remove('hidden');
+      }
+      console.error('Blankly boot error:', err);
+    });
+  </script>
 </body>
 </html>

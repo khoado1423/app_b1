@@ -22,16 +22,24 @@ import {
   resolveEvidenceSnippets,
 } from './utils.js';
 import {
+  accumulateEmailMistakes,
   clearAttemptHistory,
+  clearEmailMistakes,
   deleteDeck,
+  deleteEmailTemplate,
+  dismissEmailMistake,
   getActiveProfileName,
   getAllProfileNames,
   getAttemptHistory,
   getDeckById,
   getDecks,
+  getEmailMistakes,
+  getEmailTemplates,
   getSavedTheme,
   recordDeckAttempt,
+  recordEmailAttempt,
   saveDeck,
+  saveEmailTemplate,
   setActiveProfileName,
   setPublishedSharedDecks,
   setSavedTheme,
@@ -45,6 +53,7 @@ import {
   exportDeckToCsv,
   parseExamCsv,
 } from './csvParser.js';
+import { evaluateEmail, getEmailHint } from './emailEngine.js';
 import { QuizSession } from './quizEngine.js';
 
 const $ = (id) => document.getElementById(id);
@@ -56,7 +65,7 @@ const IS_ADMIN_ELIGIBLE =
   new URLSearchParams(window.location.search).get('admin') === '1';
 
 const state = {
-  view: 'home', // 'home' | 'import' | 'quiz' | 'result'
+  view: 'home', // 'home' | 'import' | 'quiz' | 'result' | 'email'
   adminMode: IS_ADMIN_ELIGIBLE,
   deckTypeFilter: 'all', // 'all' | 'fill' | 'reading'
   importDraft: null,
@@ -70,6 +79,12 @@ const state = {
   lastRenderedPassageKey: null,
   revealedHints: new Set(), // questionIds where learner toggled Hint ON
   hiddenAutoHints: new Set(), // questionIds where learner explicitly turned auto-hint OFF after answering
+  emailActiveTemplateId: null,
+  emailEditingTemplateId: null,
+  emailHintsUsed: 0,
+  emailCurrentHint: null,
+  emailStartedAt: null,
+  emailMistakeFilter: 'all', // 'all' | 'repeat'
   toastTimer: null,
 };
 
@@ -205,13 +220,20 @@ function switchView(viewName) {
     import: $('viewImport'),
     quiz: $('viewQuiz'),
     result: $('viewResult'),
+    email: $('viewEmail'),
   };
 
   Object.entries(views).forEach(([name, el]) => {
     el.classList.toggle('hidden', name !== viewName);
   });
 
-  $('navHomeBtn').classList.toggle('hidden', viewName === 'home');
+  const isEmailTab = viewName === 'email';
+  $('tabPracticeBtn').classList.toggle('active', !isEmailTab);
+  $('tabPracticeBtn').setAttribute('aria-selected', String(!isEmailTab));
+  $('tabEmailBtn').classList.toggle('active', isEmailTab);
+  $('tabEmailBtn').setAttribute('aria-selected', String(isEmailTab));
+
+  $('navHomeBtn').classList.toggle('hidden', viewName === 'home' || viewName === 'email');
   const mainEl = document.querySelector('.main-container');
   if (mainEl && viewName !== 'quiz') {
     mainEl.classList.remove('wide-reading');
@@ -1122,14 +1144,216 @@ function renderReviewList() {
 }
 
 /* ==========================================================================
+   VIEW 5: EMAIL WRITING PRACTICE STUDIO
+   ========================================================================== */
+
+function getActiveEmailTemplate() {
+  const templates = getEmailTemplates();
+  if (!templates.length) return null;
+  let active = templates.find((t) => t.id === state.emailActiveTemplateId);
+  if (!active) {
+    active = templates[0];
+    state.emailActiveTemplateId = active.id;
+  }
+  return active;
+}
+
+function countWords(text) {
+  const trimmed = (text || '').trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+function updateEmailWordCounter() {
+  const tpl = getActiveEmailTemplate();
+  const typedCount = countWords($('emailComposeInput').value);
+  const modelCount = tpl ? countWords(tpl.body) : 0;
+  $('emailWordProgress').textContent = `${typedCount} / ${modelCount} từ`;
+  $('emailHintsUsedBadge').textContent = `${state.emailHintsUsed} gợi ý`;
+}
+
+function renderEmailView({ resetCompose = false } = {}) {
+  renderProfileBadge();
+  const templates = getEmailTemplates();
+  const active = getActiveEmailTemplate();
+
+  // Render template picker chips
+  $('emailTemplateChips').innerHTML = templates
+    .map((tpl) => {
+      const isActive = active && tpl.id === active.id;
+      const delBtn = !tpl.builtin
+        ? `<span class="email-tpl-del" data-del-email-tpl="${escapeHtml(tpl.id)}" title="Xóa bài mẫu này">×</span>`
+        : '';
+      return `
+        <button
+          type="button"
+          class="email-tpl-chip ${isActive ? 'active' : ''}"
+          data-pick-email-tpl="${escapeHtml(tpl.id)}"
+        >
+          <span>${escapeHtml(tpl.title || tpl.subject || 'Bài Email mẫu')}</span>
+          ${delBtn}
+        </button>
+      `;
+    })
+    .join('');
+
+  if (active) {
+    $('emailComposeTo').textContent = active.to || 'friend@email.com';
+    $('emailComposeSubject').textContent = active.subject || active.title || 'Practice Email';
+    $('emailModelPeekText').textContent = active.body || '';
+
+    if (active.prompt) {
+      $('emailPromptBubble').classList.remove('hidden');
+      $('emailPromptText').textContent = active.prompt;
+    } else {
+      $('emailPromptBubble').classList.add('hidden');
+    }
+  }
+
+  if (resetCompose) {
+    $('emailComposeInput').value = '';
+    state.emailHintsUsed = 0;
+    state.emailCurrentHint = null;
+    state.emailStartedAt = null;
+    $('emailHintPreview').classList.add('hidden');
+    $('emailModelPeek').classList.add('hidden');
+    $('emailResultCard').classList.add('hidden');
+  }
+
+  updateEmailWordCounter();
+  renderEmailMistakesList();
+}
+
+function openEmailSetupPanel(templateToEdit = null) {
+  state.emailEditingTemplateId = templateToEdit?.id || null;
+  $('emailSetupHeading').textContent = templateToEdit
+    ? 'Chỉnh sửa bài email mẫu'
+    : 'Nhập bài email mẫu trực tiếp';
+  $('emailTplSubject').value = templateToEdit?.subject || templateToEdit?.title || '';
+  $('emailTplTo').value = templateToEdit?.to || '';
+  $('emailTplPrompt').value = templateToEdit?.prompt || '';
+  $('emailTplBody').value = templateToEdit?.body || '';
+  $('emailSetupPanel').classList.remove('hidden');
+  $('emailTplBody').focus();
+}
+
+function closeEmailSetupPanel() {
+  state.emailEditingTemplateId = null;
+  $('emailSetupPanel').classList.add('hidden');
+}
+
+function renderEmailEvaluation(evaluation) {
+  $('emailResultCard').classList.remove('hidden');
+  $('emailResultHeadline').textContent = evaluation.headline;
+  $('emailResultComment').textContent = evaluation.comment;
+  $('emailResultPercent').textContent = `${evaluation.percent}%`;
+
+  $('emailStatMatched').textContent = String(evaluation.matchedCount);
+  $('emailStatWrong').textContent = String(evaluation.extraCount);
+  $('emailStatMissing').textContent = String(evaluation.missingCount);
+  $('emailStatHints').textContent = String(evaluation.hintsUsed);
+
+  // Render clean inline word-level diff
+  const diffHtml = evaluation.ops
+    .map((op) => {
+      if (op.type === 'equal') {
+        return escapeHtml(op.userToken.raw);
+      }
+      if (op.type === 'delete') {
+        return `<span class="diff-del">${escapeHtml(op.userToken.raw)}</span>`;
+      }
+      return `<span class="diff-ins">${escapeHtml(op.modelToken.raw)}</span>`;
+    })
+    .join(' ');
+
+  $('emailDiffOutput').innerHTML = diffHtml || '<span class="muted-count">Chưa có nội dung để so sánh.</span>';
+  $('emailResultCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function renderEmailMistakesList() {
+  const allMistakes = getEmailMistakes();
+  const repeatMistakes = allMistakes.filter((m) => (m.count || 1) >= 2);
+
+  $('mistakeFilterAllBtn').textContent = `Tất cả (${allMistakes.length})`;
+  $('mistakeFilterRepeatBtn').textContent = `Lặp lại (${repeatMistakes.length})`;
+  $('mistakeFilterAllBtn').classList.toggle('active', state.emailMistakeFilter === 'all');
+  $('mistakeFilterRepeatBtn').classList.toggle('active', state.emailMistakeFilter === 'repeat');
+  $('clearEmailMistakesBtn').classList.toggle('hidden', allMistakes.length === 0);
+
+  $('emailMistakeCount').textContent =
+    allMistakes.length > 0
+      ? `${allMistakes.length} lỗi đã tích lũy theo hồ sơ "${getActiveProfileName()}"`
+      : 'Chưa có lỗi nào được ghi nhận — hãy viết & chấm bài để tự động lưu lỗi cần ôn';
+
+  const visible = state.emailMistakeFilter === 'repeat' ? repeatMistakes : allMistakes;
+  const container = $('emailMistakesList');
+
+  if (visible.length === 0) {
+    container.innerHTML = `<div class="empty-state">${
+      allMistakes.length === 0
+        ? 'Các lỗi viết sai hoặc thiếu từ sẽ tự động tích lũy tại đây sau mỗi lần chấm bài.'
+        : 'Chưa có lỗi nào bị lặp lại từ 2 lần trở lên.'
+    }</div>`;
+    return;
+  }
+
+  container.innerHTML = visible
+    .map((m) => {
+      const kindLabel =
+        m.kind === 'missing' ? 'Thiếu từ' : m.kind === 'extra' ? 'Dư từ' : 'Nhầm từ / Chính tả';
+      const cardCls = m.kind === 'missing' ? 'mistake-card mistake-missing' : 'mistake-card';
+      const repeatHtml = m.count > 1 ? `<span class="repeat-badge">Sai ×${m.count}</span>` : '';
+
+      let compareHtml = '';
+      if (m.kind === 'replace') {
+        compareHtml = `<span class="strike-wrong">${escapeHtml(m.wrongText)}</span> → <strong class="text-green">${escapeHtml(m.expectedText)}</strong>`;
+      } else if (m.kind === 'missing') {
+        compareHtml = `Còn thiếu: <strong class="text-green">${escapeHtml(m.expectedText)}</strong>`;
+      } else {
+        compareHtml = `Viết dư: <span class="strike-wrong">${escapeHtml(m.wrongText)}</span>`;
+      }
+
+      return `
+        <article class="${cardCls}">
+          <div class="mistake-body">
+            <div class="mistake-badges">
+              <span class="chip">${kindLabel}</span>
+              ${repeatHtml}
+              <span class="muted-count">${escapeHtml(m.templateTitle || '')}</span>
+            </div>
+            <div class="mistake-comparison">${compareHtml}</div>
+            ${m.context ? `<p class="mistake-context">Ngữ cảnh mẫu: “…${escapeHtml(m.context)}…”</p>` : ''}
+          </div>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            data-dismiss-mistake="${escapeHtml(m.id)}"
+            title="Đánh dấu đã nhớ lỗi này"
+          >✓ Đã nhớ</button>
+        </article>
+      `;
+    })
+    .join('');
+}
+
+/* ==========================================================================
    Event Wiring
    ========================================================================== */
 
 function bindEvents() {
-  // Topbar
+  // Topbar & Main Mode Tabs
   $('brandBtn').addEventListener('click', () => {
     renderHome();
     switchView('home');
+  });
+
+  $('tabPracticeBtn').addEventListener('click', () => {
+    renderHome();
+    switchView('home');
+  });
+
+  $('tabEmailBtn').addEventListener('click', () => {
+    renderEmailView({ resetCompose: false });
+    switchView('email');
   });
 
   $('navHomeBtn').addEventListener('click', () => {
@@ -1155,7 +1379,8 @@ function bindEvents() {
   $('saveProfileBtn').addEventListener('click', () => {
     const chosen = setActiveProfileName($('profileNameInput').value);
     closeProfileModal();
-    renderHome();
+    if (state.view === 'email') renderEmailView({ resetCompose: false });
+    else renderHome();
     showToast(`Đang lưu tiến độ theo hồ sơ: ${chosen}`);
   });
 
@@ -1171,7 +1396,8 @@ function bindEvents() {
     if (!btn) return;
     const chosen = setActiveProfileName(btn.dataset.profilePick);
     closeProfileModal();
-    renderHome();
+    if (state.view === 'email') renderEmailView({ resetCompose: false });
+    else renderHome();
     showToast(`Đã chuyển sang hồ sơ: ${chosen}`);
   });
 
@@ -1687,6 +1913,207 @@ function bindEvents() {
     switchView('home');
   });
 
+  // =========================================================================
+  // Email Writing Studio Events
+  // =========================================================================
+
+  $('toggleEmailSetupBtn').addEventListener('click', () => {
+    if ($('emailSetupPanel').classList.contains('hidden')) {
+      openEmailSetupPanel(null);
+    } else {
+      closeEmailSetupPanel();
+    }
+  });
+
+  $('closeEmailSetupBtn').addEventListener('click', closeEmailSetupPanel);
+  $('cancelEmailSetupBtn').addEventListener('click', closeEmailSetupPanel);
+
+  $('saveEmailTplBtn').addEventListener('click', () => {
+    const body = $('emailTplBody').value.trim();
+    if (!body) {
+      showToast('Vui lòng nhập nội dung bài email mẫu trước.');
+      $('emailTplBody').focus();
+      return;
+    }
+
+    const subject = $('emailTplSubject').value.trim() || 'Bài luyện viết Email';
+    const to = $('emailTplTo').value.trim() || 'friend@email.com';
+    const promptText = $('emailTplPrompt').value.trim();
+    const existing = state.emailEditingTemplateId
+      ? getEmailTemplates().find((t) => t.id === state.emailEditingTemplateId)
+      : null;
+
+    const saved = saveEmailTemplate({
+      id: existing?.id,
+      builtin: Boolean(existing?.builtin),
+      title: subject,
+      subject,
+      to,
+      prompt: promptText,
+      body,
+    });
+
+    state.emailActiveTemplateId = saved.id;
+    closeEmailSetupPanel();
+    renderEmailView({ resetCompose: true });
+    $('emailComposeInput').focus();
+    showToast(`Đã lưu bài email mẫu "${saved.title}" — bắt đầu viết nhé!`);
+  });
+
+  $('emailTemplateChips').addEventListener('click', (e) => {
+    const delBtn = e.target.closest('[data-del-email-tpl]');
+    if (delBtn) {
+      e.stopPropagation();
+      const id = delBtn.dataset.delEmailTpl;
+      if (confirm('Xóa bài email mẫu này khỏi máy?')) {
+        deleteEmailTemplate(id);
+        if (state.emailActiveTemplateId === id) {
+          state.emailActiveTemplateId = null;
+        }
+        renderEmailView({ resetCompose: true });
+        showToast('Đã xóa bài email mẫu.');
+      }
+      return;
+    }
+
+    const pickBtn = e.target.closest('button[data-pick-email-tpl]');
+    if (!pickBtn) return;
+    state.emailActiveTemplateId = pickBtn.dataset.pickEmailTpl;
+    closeEmailSetupPanel();
+    renderEmailView({ resetCompose: true });
+  });
+
+  $('editCurrentEmailTplBtn').addEventListener('click', () => {
+    const active = getActiveEmailTemplate();
+    openEmailSetupPanel(active);
+  });
+
+  $('resetEmailComposeBtn').addEventListener('click', () => {
+    renderEmailView({ resetCompose: true });
+    $('emailComposeInput').focus();
+  });
+
+  $('emailComposeInput').addEventListener('input', () => {
+    if (!state.emailStartedAt && $('emailComposeInput').value.trim()) {
+      state.emailStartedAt = Date.now();
+    }
+    updateEmailWordCounter();
+  });
+
+  // Contextual Hint Buttons (+2, +5, +7, To Period)
+  $('emailComposerCard').addEventListener('click', (e) => {
+    const hintBtn = e.target.closest('button[data-email-hint]');
+    if (!hintBtn) return;
+    const tpl = getActiveEmailTemplate();
+    if (!tpl) return;
+
+    const rawMode = hintBtn.dataset.emailHint;
+    const mode = rawMode === 'sentence' ? 'sentence' : Number(rawMode);
+    const userText = $('emailComposeInput').value;
+    const hint = getEmailHint(userText, tpl.body, mode);
+
+    if (hint.done || !hint.snippet) {
+      $('emailHintPreview').classList.add('hidden');
+      showToast('Bạn đã viết tới cuối bài mẫu rồi — bấm "Gửi & Chấm điểm" nhé!');
+      return;
+    }
+
+    state.emailHintsUsed++;
+    state.emailCurrentHint = hint;
+    $('emailHintSnippet').textContent = hint.snippet;
+    $('emailHintPreview').classList.remove('hidden');
+    updateEmailWordCounter();
+  });
+
+  $('insertEmailHintBtn').addEventListener('click', () => {
+    if (!state.emailCurrentHint) return;
+    const textarea = $('emailComposeInput');
+    if (!state.emailStartedAt) state.emailStartedAt = Date.now();
+    textarea.value += state.emailCurrentHint.insertText;
+    state.emailCurrentHint = null;
+    $('emailHintPreview').classList.add('hidden');
+    updateEmailWordCounter();
+    textarea.focus();
+    textarea.scrollTop = textarea.scrollHeight;
+  });
+
+  $('closeEmailHintBtn').addEventListener('click', () => {
+    state.emailCurrentHint = null;
+    $('emailHintPreview').classList.add('hidden');
+  });
+
+  $('peekEmailModelBtn').addEventListener('click', () => {
+    $('emailModelPeek').classList.toggle('hidden');
+  });
+
+  $('closeEmailPeekBtn').addEventListener('click', () => {
+    $('emailModelPeek').classList.add('hidden');
+  });
+
+  $('gradeEmailBtn').addEventListener('click', () => {
+    const tpl = getActiveEmailTemplate();
+    if (!tpl) {
+      showToast('Chưa có bài email mẫu để chấm điểm.');
+      return;
+    }
+
+    const userText = $('emailComposeInput').value;
+    if (!userText.trim()) {
+      showToast('Hãy viết nội dung email trước khi chấm điểm (hoặc bấm gợi ý +2 từ để bắt đầu).');
+      $('emailComposeInput').focus();
+      return;
+    }
+
+    const evaluation = evaluateEmail(userText, tpl.body, state.emailHintsUsed);
+    evaluation.durationMs = state.emailStartedAt ? Date.now() - state.emailStartedAt : 0;
+
+    recordEmailAttempt(tpl, evaluation);
+    if (evaluation.mistakes.length > 0) {
+      accumulateEmailMistakes(evaluation.mistakes, tpl.title || tpl.subject);
+    }
+
+    renderEmailEvaluation(evaluation);
+    renderEmailMistakesList();
+    showToast(`Độ khớp với bài mẫu: ${evaluation.percent}%`);
+  });
+
+  $('retryEmailBtn').addEventListener('click', () => {
+    renderEmailView({ resetCompose: true });
+    $('emailComposeInput').focus();
+  });
+
+  $('compareModelBtn').addEventListener('click', () => {
+    $('emailModelPeek').classList.remove('hidden');
+    $('emailModelPeek').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+
+  // Accumulated Mistakes Controls
+  $('mistakeFilterAllBtn').addEventListener('click', () => {
+    state.emailMistakeFilter = 'all';
+    renderEmailMistakesList();
+  });
+
+  $('mistakeFilterRepeatBtn').addEventListener('click', () => {
+    state.emailMistakeFilter = 'repeat';
+    renderEmailMistakesList();
+  });
+
+  $('clearEmailMistakesBtn').addEventListener('click', () => {
+    if (confirm('Xóa toàn bộ danh sách lỗi sai tích lũy của hồ sơ hiện tại?')) {
+      clearEmailMistakes();
+      renderEmailMistakesList();
+      showToast('Đã xóa danh sách lỗi sai.');
+    }
+  });
+
+  $('emailMistakesList').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-dismiss-mistake]');
+    if (!btn) return;
+    dismissEmailMistake(btn.dataset.dismissMistake);
+    renderEmailMistakesList();
+    showToast('Đã đánh dấu ghi nhớ lỗi này!');
+  });
+
   // Global keyboard shortcuts during Quiz
   document.addEventListener('keydown', (e) => {
     if (state.view !== 'quiz' || !state.session) return;
@@ -1768,11 +2195,21 @@ async function loadSharedDecks() {
 }
 
 function init() {
-  applyTheme(getSavedTheme());
-  bindEvents();
-  renderHome();
-  switchView('home');
-  loadSharedDecks();
+  try {
+    applyTheme(getSavedTheme());
+    bindEvents();
+    renderHome();
+    switchView('home');
+    window.__BLANKLY_LOADED__ = true;
+    loadSharedDecks();
+  } catch (err) {
+    console.error('Blankly init error:', err);
+    const banner = $('bootErrorBanner');
+    if (banner) {
+      banner.innerHTML = `<strong>Lỗi khởi chạy:</strong> ${escapeHtml(err?.message || String(err))}`;
+      banner.classList.remove('hidden');
+    }
+  }
 }
 
 init();

@@ -17,8 +17,20 @@ mimetypes.add_type("text/css", ".css")
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def guess_type(self, path):
+        clean = path.split("?", 1)[0].lower()
+        if clean.endswith(".js") or clean.endswith(".mjs"):
+            return "application/javascript; charset=utf-8"
+        if clean.endswith(".css"):
+            return "text/css; charset=utf-8"
+        if clean.endswith(".json"):
+            return "application/json; charset=utf-8"
+        return super().guess_type(path)
+
     def end_headers(self):
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
         super().end_headers()
 
 

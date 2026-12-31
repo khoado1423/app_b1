@@ -6,13 +6,16 @@
  */
 
 import { BUILTIN_DECKS, BUILTIN_READING_DECK } from './sampleData.js';
-import { detectDeckType } from './utils.js';
+import { BUILTIN_EMAIL_TEMPLATES } from './emailEngine.js';
+import { detectDeckType, generateId } from './utils.js';
 
 const DECKS_KEY = 'blankly_decks_v1';
+const EMAIL_TEMPLATES_KEY = 'blankly_email_templates_v1';
 const THEME_KEY = 'blankly_theme_v1';
 const PROFILE_KEY = 'blankly_profile_v2';
 const PROFILES_DATA_KEY = 'blankly_profiles_data_v2';
 const MAX_HISTORY_ITEMS = 50;
+const MAX_EMAIL_MISTAKES = 120;
 
 function readJson(key, fallback) {
   try {
@@ -233,6 +236,129 @@ export function updateQuestionKey(deckId, questionId, correctIndex) {
   question.correctIndex = correctIndex;
   writeLocalDecks(decks);
   return true;
+}
+
+/* ==========================================================================
+   Email Writing Templates & Per-Profile Accumulated Mistakes
+   ========================================================================== */
+
+export function getEmailTemplates() {
+  const custom = readJson(EMAIL_TEMPLATES_KEY, []);
+  const customList = Array.isArray(custom) ? custom : [];
+  const byId = new Map();
+  for (const tpl of customList) byId.set(tpl.id, tpl);
+  for (const tpl of BUILTIN_EMAIL_TEMPLATES) {
+    if (!byId.has(tpl.id)) byId.set(tpl.id, structuredClone(tpl));
+  }
+  return Array.from(byId.values());
+}
+
+export function saveEmailTemplate(template) {
+  const custom = readJson(EMAIL_TEMPLATES_KEY, []);
+  const list = Array.isArray(custom) ? custom : [];
+  const now = new Date().toISOString();
+  const id = template.id || generateId('email');
+  const record = {
+    ...template,
+    id,
+    builtin: Boolean(template.builtin),
+    updatedAt: now,
+    createdAt: template.createdAt || now,
+  };
+
+  const idx = list.findIndex((t) => t.id === id);
+  if (idx >= 0) {
+    list[idx] = record;
+  } else {
+    list.unshift(record);
+  }
+  writeJson(EMAIL_TEMPLATES_KEY, list);
+  return record;
+}
+
+export function deleteEmailTemplate(templateId) {
+  const custom = readJson(EMAIL_TEMPLATES_KEY, []);
+  const next = (Array.isArray(custom) ? custom : []).filter((t) => t.id !== templateId);
+  writeJson(EMAIL_TEMPLATES_KEY, next);
+  return getEmailTemplates();
+}
+
+export function getEmailMistakes(profileName = getActiveProfileName()) {
+  const { bucket } = getProfileBucket(profileName);
+  return Array.isArray(bucket.emailMistakes) ? bucket.emailMistakes : [];
+}
+
+export function accumulateEmailMistakes(newMistakes, templateTitle, profileName = getActiveProfileName()) {
+  if (!Array.isArray(newMistakes) || newMistakes.length === 0) return getEmailMistakes(profileName);
+  const { store, bucket } = getProfileBucket(profileName);
+  const existing = Array.isArray(bucket.emailMistakes) ? [...bucket.emailMistakes] : [];
+  const now = new Date().toISOString();
+
+  for (const m of newMistakes) {
+    const key = `${m.kind}::${(m.wrongText || '').toLowerCase()}::${(m.expectedText || '').toLowerCase()}`;
+    const foundIdx = existing.findIndex((item) => item.key === key);
+    if (foundIdx >= 0) {
+      const prev = existing[foundIdx];
+      existing.splice(foundIdx, 1);
+      existing.unshift({
+        ...prev,
+        count: (prev.count || 1) + 1,
+        context: m.context || prev.context,
+        templateTitle: templateTitle || prev.templateTitle,
+        lastSeenAt: now,
+      });
+    } else {
+      existing.unshift({
+        id: generateId('em'),
+        key,
+        kind: m.kind,
+        wrongText: m.wrongText || '',
+        expectedText: m.expectedText || '',
+        context: m.context || '',
+        templateTitle: templateTitle || 'Bài viết Email',
+        count: 1,
+        lastSeenAt: now,
+      });
+    }
+  }
+
+  bucket.emailMistakes = existing.slice(0, MAX_EMAIL_MISTAKES);
+  writeJson(PROFILES_DATA_KEY, store);
+  return bucket.emailMistakes;
+}
+
+export function dismissEmailMistake(mistakeId, profileName = getActiveProfileName()) {
+  const { store, bucket } = getProfileBucket(profileName);
+  bucket.emailMistakes = (bucket.emailMistakes || []).filter((m) => m.id !== mistakeId);
+  writeJson(PROFILES_DATA_KEY, store);
+  return bucket.emailMistakes;
+}
+
+export function clearEmailMistakes(profileName = getActiveProfileName()) {
+  const { store, bucket } = getProfileBucket(profileName);
+  bucket.emailMistakes = [];
+  writeJson(PROFILES_DATA_KEY, store);
+}
+
+export function recordEmailAttempt(template, evaluation, profileName = getActiveProfileName()) {
+  const { store, bucket } = getProfileBucket(profileName);
+  const entry = {
+    id: `att_${Date.now().toString(36)}`,
+    deckId: template.id,
+    deckTitle: `Email: ${template.title || template.subject || 'Bài viết Email'}`,
+    scopeLabel: `Viết Email · ${evaluation.matchedCount}/${evaluation.modelWordCount} từ${evaluation.hintsUsed ? ` · ${evaluation.hintsUsed} gợi ý` : ''}`,
+    correct: evaluation.matchedCount,
+    wrong: evaluation.missingCount + evaluation.extraCount,
+    gradedCount: evaluation.modelWordCount,
+    total: evaluation.modelWordCount,
+    percent: evaluation.percent,
+    durationMs: evaluation.durationMs || 0,
+    finishedAt: new Date().toISOString(),
+  };
+
+  bucket.history = [entry, ...(bucket.history || [])].slice(0, MAX_HISTORY_ITEMS);
+  writeJson(PROFILES_DATA_KEY, store);
+  return entry;
 }
 
 /* ==========================================================================
