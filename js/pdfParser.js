@@ -289,26 +289,60 @@ function stripInlineMeta(blockText) {
 }
 
 /**
- * Detects a Cloze passage preceding numbered questions (e.g. contains (1) ___ ... (2) ___).
+ * Detects a Cloze passage (numbered blanks) OR a standard Reading Comprehension passage
+ * preceding numbered questions.
  */
-function detectClozePassage(preambleText) {
+function detectPreamblePassage(preambleText) {
   if (!preambleText) return null;
+
   const blankNums = new Set();
   const blankRegex = /\((\d{1,2})\)\s*_{2,}|_{2,}\s*\((\d{1,2})\)|\((\d{1,2})\)\s*\.{3,}|\[(\d{1,2})\]/g;
   let m;
   while ((m = blankRegex.exec(preambleText)) !== null) {
     blankNums.add(Number(m[1] || m[2] || m[3] || m[4]));
   }
-  if (blankNums.size < 2) return null;
 
-  // Strip instruction headers above the actual passage if present
   const hasBlankInPara = /\(\d{1,2}\)\s*_{2,}|_{2,}\s*\(\d{1,2}\)|\(\d{1,2}\)\s*\.{3,}|\[\d{1,2}\]/;
   const paragraphs = preambleText
     .split(/\n{2,}/)
     .map((p) => p.trim())
     .filter(Boolean);
-  const passageParagraphs = paragraphs.filter((p) => p.length > 60 || hasBlankInPara.test(p));
-  return passageParagraphs.join('\n\n').trim() || preambleText.trim();
+
+  // Case 1: Cloze passage with >= 2 numbered blanks
+  if (blankNums.size >= 2) {
+    const passageParagraphs = paragraphs.filter((p) => p.length > 60 || hasBlankInPara.test(p));
+    return {
+      kind: 'cloze',
+      title: 'Đoạn văn Cloze',
+      text: passageParagraphs.join('\n\n').trim() || preambleText.trim(),
+    };
+  }
+
+  // Case 2: Standard Reading Comprehension passage (long prose without numbered blanks)
+  const instructionNoise = /^(?:part\s+\d|section\s+\d|read\s+the\s+following|directions?\b|choose\s+the\s+best|đọc\s+đoạn\s+văn)/i;
+  let title = '';
+  const bodyParagraphs = [];
+
+  for (const para of paragraphs) {
+    if (instructionNoise.test(para) && para.length < 180) continue;
+    if (!title && para.length < 95 && bodyParagraphs.length === 0 && !/[.?!]$/.test(para)) {
+      title = para;
+      continue;
+    }
+    bodyParagraphs.push(para);
+  }
+
+  const joined = bodyParagraphs.join('\n\n').trim();
+  const wordCount = joined.split(/\s+/).filter(Boolean).length;
+  if (wordCount >= 40) {
+    return {
+      kind: 'reading',
+      title: title || 'Đoạn văn đọc hiểu',
+      text: joined,
+    };
+  }
+
+  return null;
 }
 
 /**
@@ -361,7 +395,7 @@ export function parseExamText(rawText) {
 
   const questions = [];
   const preamble = anchors.length > 0 ? bodyText.slice(0, anchors[0].start).trim() : '';
-  const detectedPassage = detectClozePassage(preamble);
+  const detectedPassage = detectPreamblePassage(preamble);
 
   for (let i = 0; i < anchors.length; i++) {
     const cur = anchors[i];
@@ -372,9 +406,9 @@ export function parseExamText(rawText) {
     const extracted = extractOptionsFromBlock(cleanText);
     if (!extracted || extracted.options.length < 2) continue;
 
-    // Pad to 4 options if a question only parsed 2 or 3 cleanly? Keep actual parsed options.
     let sentence = extracted.stem.replace(/\s+/g, ' ').trim();
-    const isCloze = Boolean(detectedPassage && (!sentence || sentence.length < 18));
+    const isCloze = Boolean(detectedPassage?.kind === 'cloze' && (!sentence || sentence.length < 18));
+    const isReading = Boolean(detectedPassage?.kind === 'reading');
 
     if (isCloze) {
       sentence = `Chọn đáp án phù hợp cho chỗ trống (${cur.number}) trong đoạn văn.`;
@@ -388,19 +422,34 @@ export function parseExamText(rawText) {
       correctIndex = answerKeyMap.get(cur.number);
     }
 
-    // Ensure correctIndex is within option bounds
     if (correctIndex !== null && (correctIndex < 0 || correctIndex >= extracted.options.length)) {
       correctIndex = null;
     }
 
     questions.push({
       id: generateId('q'),
+      sourceId: String(cur.number),
       number: cur.number,
       sentence,
       options: extracted.options,
       correctIndex,
       explanation: explanation || '',
-      ...(isCloze ? { passage: detectedPassage, blankNumber: cur.number } : {}),
+      ...(isCloze
+        ? {
+            kind: 'cloze',
+            passage: detectedPassage.text,
+            passageTitle: detectedPassage.title,
+            passageId: 'p_1',
+            blankNumber: cur.number,
+          }
+        : isReading
+          ? {
+              kind: 'reading',
+              passage: detectedPassage.text,
+              passageTitle: detectedPassage.title,
+              passageId: 'p_1',
+            }
+          : { kind: 'fill' }),
     });
   }
 

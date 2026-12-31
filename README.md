@@ -28,14 +28,13 @@
 
 ## Tính năng hiện tại
 
-- **Nhận file đề CSV (khuyên dùng) & PDF / TXT / dán văn bản**:
-  - **CSV chuẩn**: Hỗ trợ trực tiếp cấu trúc bảng `ID, Question, Option_A, Option_B, Option_C, Option_D, Correct_Answer, Note` (xử lý chuẩn dấu phẩy trong ngoặc kép, UTF-8 BOM từ Excel, và dấu phân cách `,` hoặc `;`).
-  - **PDF tự động**: Đọc PDF trực tiếp trên trình duyệt (Mozilla PDF.js), tách câu đánh số (`1.`, `Câu 1:`, `Question 1.`), lựa chọn `A/B/C/D`, đoạn văn Cloze `(1) ___`, và bảng `ĐÁP ÁN` / `ANSWER KEY`.
-  - **Xem trước, lọc & xuất CSV**: Lọc nhanh câu có `Note` hoặc thiếu đáp án để sửa trước khi học, và xuất ngược bất kỳ bộ đề nào ra file `.csv` chuẩn để lưu dùng lâu dài.
-- **Luyện tập thông minh cho cả đề ngắn & đề dài (100–200 câu)**:
-  - Tự động gợi ý chia chặng (20 câu/chặng, giữ nguyên mã câu gốc `#ID` như `#91–#110`), chọn ngẫu nhiên, hoặc xáo trộn câu với các bộ đề dài.
-  - Chữ bạn chọn được điền trực tiếp vào chỗ trống ngay trong câu (và đồng bộ lên đoạn văn Cloze).
-  - Hai chế độ: **Xem đáp án ngay** và **Kiểm tra (chấm khi nộp)**, hỗ trợ phím tắt `A/B/C/D` (hoặc `1-4`), `←/→`, `Enter`, và **Làm lại riêng các câu sai**.
+- **Hỗ trợ 2 dạng bài chính: Điền từ vào chỗ trống & Đọc hiểu đoạn văn (Reading Comprehension)**:
+  - **CSV Điền từ**: `ID, Question, Option_A, Option_B, Option_C, Option_D, Correct_Answer, Note`
+  - **CSV Đọc hiểu**: `ID, Passage_Title, Passage, Question, Option_A, Option_B, Option_C, Option_D, Correct_Answer, Note` *(chỉ cần điền cột `Passage` ở câu đầu mỗi đoạn văn, các câu tiếp theo để trống sẽ tự kế thừa đoạn văn đó!)*.
+  - **Giao diện đọc hiểu tối ưu**:
+    - Trên máy tính: chia **2 cột gọn gàng** (đoạn văn cố định bên trái + câu hỏi & 4 đáp án bên phải) nên không phải cuộn lên xuống liên tục.
+    - Trên điện thoại: **đoạn văn cuộn mượt phía trên** (có nút `A−`/`A+` đổi cỡ chữ và **Mở toàn văn / Thu gọn**) + **chọn đáp án ngay bên dưới**.
+  - **Bộ lọc & chọn chặng thông minh**: Tự lọc theo `Tất cả` / `Điền từ` / `Đọc hiểu`; bộ đề đọc hiểu nhiều đoạn cho chọn luyện từng đoạn riêng; bộ đề điền từ dài (> 25 câu) tự chia chặng 20 câu.
 - **Giao diện tối giản & Chế độ Sáng/Tối**:
   - Lưu sẵn bộ đề và điểm cao nhất trên `localStorage`.
   - Có sẵn 2 bộ đề mẫu B1 và nút **Tải file PDF đề mẫu** để thử luồng tải PDF ngay.

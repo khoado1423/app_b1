@@ -36,11 +36,12 @@ def inspect_csv(csv_path: pathlib.Path):
 
     reader = csv.DictReader(text.splitlines(), delimiter=delimiter)
     ids = []
+    passages = set()
     count = 0
     for row in reader:
-        # Find question column case-insensitively
         q_val = ""
         id_val = ""
+        p_val = ""
         for k, v in row.items():
             if not k:
                 continue
@@ -49,13 +50,17 @@ def inspect_csv(csv_path: pathlib.Path):
                 q_val = (v or "").strip()
             if kn in ("id", "no", "number", "stt") and not id_val:
                 id_val = (v or "").strip()
+            if kn in ("passage", "reading", "reading_passage", "doan_van", "bai_doc") and not p_val:
+                p_val = (v or "").strip()
+        if p_val and p_val != "-" and p_val.upper() != "NONE":
+            passages.add(p_val[:120])
         if q_val:
             count += 1
             if id_val:
                 ids.append(id_val)
 
     id_range = f" (ID {ids[0]}–{ids[-1]})" if len(ids) >= 2 and ids[0] != ids[-1] else ""
-    return count, id_range
+    return count, id_range, len(passages)
 
 
 def sync_manifest():
@@ -75,20 +80,26 @@ def sync_manifest():
     manifest = []
 
     for csv_file in csv_files:
-        count, id_range = inspect_csv(csv_file)
+        count, id_range, passage_count = inspect_csv(csv_file)
         if count == 0:
             print(f"[BO QUA] {csv_file.name} (khong co cau hoi hop le)")
             continue
 
         prev = existing_by_file.get(csv_file.name, {})
+        default_desc = (
+            f"{passage_count} đoạn văn đọc hiểu · {count} câu hỏi{id_range}."
+            if passage_count > 0
+            else f"{count} câu hỏi trắc nghiệm điền từ{id_range}."
+        )
         entry = {
             "id": prev.get("id") or slugify(csv_file.stem),
             "title": prev.get("title") or pretty_title(csv_file.stem),
-            "description": prev.get("description") or f"{count} câu hỏi trắc nghiệm điền từ{id_range}.",
+            "description": prev.get("description") or default_desc,
             "file": csv_file.name,
         }
         manifest.append(entry)
-        print(f"[OK] {csv_file.name} -> {entry['title']} ({count} cau)")
+        kind_tag = f", {passage_count} doan van" if passage_count > 0 else ""
+        print(f"[OK] {csv_file.name} -> {entry['title']} ({count} cau{kind_tag})")
 
     MANIFEST_PATH.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"\nDa cap nhat data/decks.json voi {len(manifest)} bo de.")

@@ -114,11 +114,15 @@
             </button>
             <span class="dot-sep" aria-hidden="true">·</span>
             <button id="downloadSampleCsvBtn" class="text-btn" type="button">
-              Tải file CSV mẫu
+              Tải CSV Điền từ mẫu
+            </button>
+            <span class="dot-sep" aria-hidden="true">·</span>
+            <button id="downloadSampleReadingCsvBtn" class="text-btn" type="button">
+              Tải CSV Đọc hiểu mẫu
             </button>
             <span class="dot-sep" aria-hidden="true">·</span>
             <button id="downloadSamplePdfBtn" class="text-btn" type="button">
-              Tải file PDF mẫu
+              Tải PDF mẫu
             </button>
           </div>
         </div>
@@ -127,6 +131,11 @@
         <div class="section-block">
           <div class="section-header">
             <h2 class="section-title">Danh sách bộ đề luyện tập</h2>
+            <div id="deckTypeFilters" class="filter-tabs hidden">
+              <button id="deckFilterAllBtn" class="filter-tab active" type="button">Tất cả</button>
+              <button id="deckFilterFillBtn" class="filter-tab" type="button">Điền từ</button>
+              <button id="deckFilterReadingBtn" class="filter-tab" type="button">Đọc hiểu</button>
+            </div>
             <span id="deckCountBadge" class="muted-count"></span>
           </div>
           <div id="deckList" class="deck-grid"></div>
@@ -254,47 +263,66 @@
           <div id="quizProgressFill" class="progress-fill"></div>
         </div>
 
-        <!-- Optional Cloze Reading Passage -->
-        <article id="passageCard" class="card passage-card hidden">
-          <div class="passage-header">
-            <span class="eyebrow">Đoạn văn đọc hiểu</span>
-            <button id="togglePassageBtn" class="text-btn" type="button">Thu gọn</button>
-          </div>
-          <div id="passageBody" class="passage-body"></div>
-        </article>
-
-        <!-- Main Question Card -->
-        <article class="card question-card">
-          <div class="question-top-row">
-            <span id="questionNumberLabel" class="question-badge">Câu 1</span>
-            <span id="questionStatusTag" class="status-tag hidden"></span>
-          </div>
-
-          <div id="questionSentence" class="question-sentence"></div>
-
-          <!-- Multiple Choice Options -->
-          <div id="optionsGrid" class="options-grid" role="radiogroup" aria-label="Các lựa chọn đáp án"></div>
-
-          <!-- Feedback & Explanation Box -->
-          <div id="feedbackBox" class="feedback-box hidden" aria-live="polite">
-            <div class="feedback-header">
-              <strong id="feedbackTitle"></strong>
-              <button id="setKeyInlineBtn" class="text-btn hidden" type="button">Lưu lựa chọn này làm đáp án đúng</button>
+        <!-- Quiz Workspace (single column for fill-in-blank, split-view on desktop for reading) -->
+        <div id="quizWorkspace" class="quiz-workspace">
+          <!-- Reading / Cloze Passage Column -->
+          <article id="passageCard" class="card passage-card hidden">
+            <div class="passage-header">
+              <div class="passage-header-left">
+                <span id="passageBadge" class="eyebrow">Đoạn văn đọc hiểu</span>
+                <h2 id="passageTitle" class="passage-title hidden"></h2>
+              </div>
+              <div class="passage-controls">
+                <button id="passageFontDecBtn" class="font-size-btn" type="button" title="Giảm cỡ chữ">A−</button>
+                <button id="passageFontIncBtn" class="font-size-btn" type="button" title="Tăng cỡ chữ">A+</button>
+                <button id="togglePassageBtn" class="text-btn" type="button">Mở rộng</button>
+              </div>
             </div>
-            <p id="feedbackDetail" class="feedback-detail"></p>
+            <div id="passageBody" class="passage-body"></div>
+          </article>
+
+          <!-- Question & Navigation Column -->
+          <div class="quiz-question-col">
+            <!-- Main Question Card -->
+            <article class="card question-card">
+              <div class="question-top-row">
+                <span id="questionNumberLabel" class="question-badge">Câu 1</span>
+                <div class="question-top-actions">
+                  <button id="toggleHintBtn" class="hint-toggle-btn hidden" type="button" title="Tô đậm dẫn chứng gợi ý trên đoạn văn (Phím H)">
+                    <span aria-hidden="true">💡</span>
+                    <span id="toggleHintText">Gợi ý đoạn văn</span>
+                  </button>
+                  <span id="questionStatusTag" class="status-tag hidden"></span>
+                </div>
+              </div>
+
+              <div id="questionSentence" class="question-sentence"></div>
+
+              <!-- Multiple Choice Options -->
+              <div id="optionsGrid" class="options-grid" role="radiogroup" aria-label="Các lựa chọn đáp án"></div>
+
+              <!-- Feedback & Explanation Box -->
+              <div id="feedbackBox" class="feedback-box hidden" aria-live="polite">
+                <div class="feedback-header">
+                  <strong id="feedbackTitle"></strong>
+                  <button id="setKeyInlineBtn" class="text-btn hidden" type="button">Lưu lựa chọn này làm đáp án đúng</button>
+                </div>
+                <p id="feedbackDetail" class="feedback-detail"></p>
+              </div>
+            </article>
+
+            <!-- Navigation Controls -->
+            <div class="quiz-nav">
+              <button id="prevQuestionBtn" class="btn btn-secondary" type="button">← Câu trước</button>
+              <div id="questionDots" class="question-dots" aria-label="Danh sách câu hỏi"></div>
+              <button id="nextQuestionBtn" class="btn btn-primary" type="button">Câu tiếp theo →</button>
+            </div>
+
+            <p class="keyboard-hint">
+              Phím tắt: <kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>D</kbd> chọn đáp án · <kbd>H</kbd> gợi ý · <kbd>←</kbd> <kbd>→</kbd> chuyển câu · <kbd>Enter</kbd> tiếp tục
+            </p>
           </div>
-        </article>
-
-        <!-- Navigation Controls -->
-        <div class="quiz-nav">
-          <button id="prevQuestionBtn" class="btn btn-secondary" type="button">← Câu trước</button>
-          <div id="questionDots" class="question-dots" aria-label="Danh sách câu hỏi"></div>
-          <button id="nextQuestionBtn" class="btn btn-primary" type="button">Câu tiếp theo →</button>
         </div>
-
-        <p class="keyboard-hint">
-          Phím tắt: <kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>D</kbd> chọn đáp án · <kbd>←</kbd> <kbd>→</kbd> chuyển câu · <kbd>Enter</kbd> tiếp tục
-        </p>
       </section>
 
       <!-- VIEW 4: RESULT & REVIEW -->

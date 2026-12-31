@@ -28,6 +28,9 @@
 
   --amber: #b45309;
   --amber-soft: #fef3c7;
+  --hint-bg: #fef08a;
+  --hint-border: #eab308;
+  --hint-text: #1c1917;
 
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -67,6 +70,9 @@
 
   --amber: #fbbf24;
   --amber-soft: rgba(251, 191, 36, 0.14);
+  --hint-bg: rgba(250, 204, 21, 0.24);
+  --hint-border: #facc15;
+  --hint-text: #fef9c3;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.4);
@@ -203,6 +209,11 @@ button {
   max-width: 780px;
   margin: 0 auto;
   padding: 36px 20px 64px;
+  transition: max-width 200ms ease;
+}
+
+.main-container.wide-reading {
+  max-width: 1120px;
 }
 
 .view {
@@ -1067,27 +1078,121 @@ button {
   transition: width 260ms ease;
 }
 
-/* Cloze Passage Card */
+/* Reading / Cloze Passage & Split-View Workspace */
+.quiz-workspace {
+  display: block;
+}
+
+.quiz-workspace.has-passage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 .passage-card {
-  padding: 18px 22px;
-  margin-bottom: 16px;
+  padding: 20px 22px;
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .passage-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  margin-bottom: 8px;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.passage-header-left {
+  min-width: 0;
+}
+
+.passage-title {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.passage-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.font-size-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.font-size-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .passage-body {
-  font-size: 15px;
-  line-height: 1.85;
+  font-size: var(--reading-font-size, 15.5px);
+  line-height: 1.82;
   color: var(--text-primary);
+  overflow-y: auto;
+  max-height: 40vh;
+  padding-right: 4px;
+}
+
+.passage-body.expanded {
+  max-height: none;
 }
 
 .passage-body.collapsed {
   display: none;
+}
+
+.reading-para {
+  margin: 0 0 14px;
+}
+
+.reading-para:last-child {
+  margin-bottom: 0;
+}
+
+.options-grid.single-col {
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 920px) {
+  .quiz-workspace.has-passage {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  .quiz-workspace.has-passage .passage-card {
+    position: sticky;
+    top: 76px;
+    max-height: calc(100vh - 104px);
+  }
+
+  .quiz-workspace.has-passage .passage-body {
+    max-height: calc(100vh - 200px);
+  }
+
+  .quiz-workspace.has-passage .question-sentence {
+    font-size: 18px;
+  }
 }
 
 /* Question Card */
@@ -1099,7 +1204,65 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
   margin-bottom: 16px;
+}
+
+.question-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hint-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.hint-toggle-btn:hover {
+  border-color: var(--hint-border);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.hint-toggle-btn.active {
+  border-color: var(--hint-border);
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-weight: 600;
+}
+
+mark.evidence-highlight {
+  background: var(--hint-bg);
+  color: var(--hint-text);
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border-bottom: 2px solid var(--hint-border);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  animation: hintPulse 650ms ease-out;
+}
+
+@keyframes hintPulse {
+  0% {
+    box-shadow: 0 0 0 4px rgba(234, 179, 8, 0.35);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(234, 179, 8, 0);
+  }
 }
 
 .question-badge {

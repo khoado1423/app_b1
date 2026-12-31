@@ -1,15 +1,17 @@
 /**
- * RFC-4180 compliant CSV parser & exporter for English fill-in-the-blank decks.
- * Natively supports schema:
- *   ID, Question, Option_A, Option_B, Option_C, Option_D, Correct_Answer, Note
- * plus flexible header aliases (Explanation, Answer, A/B/C/D, Passage, etc.).
+ * RFC-4180 compliant CSV parser & exporter for English practice decks.
+ *
+ * Supports both Fill-in-the-blank AND Reading Comprehension schemas:
+ *   Fill-in-the-blank: ID, Question, Option_A, Option_B, Option_C, Option_D, Correct_Answer, Note
+ *   Reading:           ID, Passage_Title, Passage, Question, Option_A, Option_B, Option_C, Option_D, Correct_Answer, Note
+ *
+ * Smart carry-forward: In Reading CSVs, you only need to fill Passage (and Passage_Title)
+ * on the first question of each passage; subsequent rows with an empty Passage cell
+ * automatically inherit the current passage until a new passage starts.
  */
 
-import { OPTION_LETTERS, generateId } from './utils.js';
+import { OPTION_LETTERS, generateId, hasNumberedClozeBlanks } from './utils.js';
 
-/**
- * Auto-detects comma vs semicolon delimiter from the header line.
- */
 function detectDelimiter(text) {
   const firstLine = text.split(/\r?\n/)[0] || '';
   let inQuotes = false;
@@ -29,12 +31,8 @@ function detectDelimiter(text) {
   return semicolons > commas ? ';' : ',';
 }
 
-/**
- * Parses CSV text into a 2D array of string rows, handling quoted fields,
- * escaped quotes (""), embedded commas, and multiline cells.
- */
 export function parseCsvRows(rawText) {
-  const text = (rawText || '').replace(/^\uFEFF/, ''); // Strip UTF-8 BOM
+  const text = (rawText || '').replace(/^\uFEFF/, '');
   if (!text.trim()) return [];
 
   const delimiter = detectDelimiter(text);
@@ -81,13 +79,11 @@ export function parseCsvRows(rawText) {
     }
   }
 
-  // Push trailing field/row if non-empty
   if (field.length > 0 || row.length > 0) {
     row.push(field);
     rows.push(row);
   }
 
-  // Drop completely empty trailing rows
   return rows.filter((r) => r.some((cell) => cell.trim() !== ''));
 }
 
@@ -113,7 +109,6 @@ function resolveCorrectAnswer(rawAnswer, options) {
   const val = String(rawAnswer || '').trim();
   if (!val) return null;
 
-  // Match letter A-D (or "A.", "(A)", "Option A")
   const upper = val.toUpperCase();
   const letterMatch = upper.match(/^(?:OPTION\s*)?\(?([A-D])\)?[.)]?$/);
   if (letterMatch) {
@@ -121,25 +116,23 @@ function resolveCorrectAnswer(rawAnswer, options) {
     return idx >= 0 && idx < options.length ? idx : null;
   }
 
-  // Match 1-based digit (1..4)
   if (/^[1-4]$/.test(upper)) {
     const idx = Number(upper) - 1;
     return idx < options.length ? idx : null;
   }
 
-  // Match exact option text (case-insensitive)
   const lower = val.toLowerCase();
   const textIdx = options.findIndex((o) => o.trim().toLowerCase() === lower);
   return textIdx >= 0 ? textIdx : null;
 }
 
 /**
- * Converts CSV text into structured questions compatible with Blankly.
+ * Converts CSV text into structured questions (fill-in-the-blank, cloze, or reading comprehension).
  */
 export function parseExamCsv(rawText) {
   const rows = parseCsvRows(rawText);
   if (rows.length < 2) {
-    return { questions: [], answerKeyCount: 0, notedCount: 0 };
+    return { questions: [], answerKeyCount: 0, notedCount: 0, passageCount: 0 };
   }
 
   const normalizedHeaders = rows[0].map(normalizeHeader);
@@ -167,19 +160,77 @@ export function parseExamCsv(rawText) {
   ]);
   const colNote = findColumnIndex(normalizedHeaders, ['note', 'notes', 'ghi_chu']);
   const colExplanation = findColumnIndex(normalizedHeaders, ['explanation', 'explain', 'giai_thich']);
-  const colPassage = findColumnIndex(normalizedHeaders, ['passage', 'reading', 'doan_van']);
+  const colHint = findColumnIndex(normalizedHeaders, ['hint', 'evidence', 'quote', 'clue', 'goi_y', 'dan_chung']);
+  const colPassage = findColumnIndex(normalizedHeaders, [
+    'passage',
+    'reading',
+    'reading_passage',
+    'doan_van',
+    'bai_doc',
+    'context',
+  ]);
+  const colPassageTitle = findColumnIndex(normalizedHeaders, [
+    'passage_title',
+    'reading_title',
+    'title',
+    'tieu_de',
+    'ten_doan_van',
+  ]);
+  const colPassageId = findColumnIndex(normalizedHeaders, ['passage_id', 'reading_id', 'ma_doan']);
 
   if (colQuestion === -1 || colA === -1 || colB === -1) {
     throw new Error(
-      'File CSV thiếu cột bắt buộc. Cần có ít nhất các cột: Question, Option_A, Option_B (khuyên dùng: ID, Question, Option_A, Option_B, Option_C, Option_D, Correct_Answer, Note).'
+      'File CSV thiếu cột bắt buộc. Cần có ít nhất: Question, Option_A, Option_B (với bài đọc hiểu thêm cột Passage và tùy chọn Passage_Title).'
     );
   }
 
   const questions = [];
+  let activePassage = '';
+  let activePassageTitle = '';
+  let activePassageId = '';
+  let passageCounter = 0;
+  const passageCacheById = new Map();
 
   for (let r = 1; r < rows.length; r++) {
     const cells = rows[r];
     const sentence = (cells[colQuestion] || '').trim();
+    const rawPassageCell = colPassage >= 0 ? (cells[colPassage] || '').trim() : '';
+    const rawTitleCell = colPassageTitle >= 0 ? (cells[colPassageTitle] || '').trim() : '';
+    const rawPassageIdCell = colPassageId >= 0 ? (cells[colPassageId] || '').trim() : '';
+
+    // Allow passage-only header rows (where Passage is filled but Question is empty)
+    if (rawPassageCell) {
+      if (rawPassageCell === '-' || rawPassageCell.toUpperCase() === 'NONE') {
+        activePassage = '';
+        activePassageTitle = '';
+        activePassageId = '';
+      } else {
+        const normalizedPassage = rawPassageCell.replace(/\\n/g, '\n');
+        if (normalizedPassage !== activePassage) {
+          passageCounter++;
+          activePassage = normalizedPassage;
+          activePassageTitle = rawTitleCell || `Đoạn văn ${passageCounter}`;
+          activePassageId = rawPassageIdCell || `p_${passageCounter}`;
+          passageCacheById.set(activePassageId, {
+            passage: activePassage,
+            title: activePassageTitle,
+          });
+        } else if (rawTitleCell) {
+          activePassageTitle = rawTitleCell;
+        }
+      }
+    } else if (rawPassageIdCell && passageCacheById.has(rawPassageIdCell)) {
+      const cached = passageCacheById.get(rawPassageIdCell);
+      activePassage = cached.passage;
+      activePassageTitle = rawTitleCell || cached.title;
+      activePassageId = rawPassageIdCell;
+    } else if (colPassageId >= 0 && !rawPassageIdCell && colPassage >= 0 && !rawPassageCell) {
+      // Explicit Passage_ID column left blank means standalone question
+      activePassage = '';
+      activePassageTitle = '';
+      activePassageId = '';
+    }
+
     if (!sentence) continue;
 
     const options = [
@@ -189,7 +240,6 @@ export function parseExamCsv(rawText) {
       colD >= 0 ? (cells[colD] || '').trim() : '',
     ];
 
-    // Keep at least A-B; trim trailing empty C/D only if truly unused
     while (options.length > 2 && options[options.length - 1] === '') {
       options.pop();
     }
@@ -202,7 +252,10 @@ export function parseExamCsv(rawText) {
 
     const note = colNote >= 0 ? (cells[colNote] || '').trim() : '';
     const explanation = colExplanation >= 0 ? (cells[colExplanation] || '').trim() : '';
-    const passage = colPassage >= 0 ? (cells[colPassage] || '').trim() : '';
+    const hint = colHint >= 0 ? (cells[colHint] || '').trim() : '';
+
+    const hasPassage = Boolean(activePassage);
+    const isCloze = hasPassage && hasNumberedClozeBlanks(activePassage);
 
     questions.push({
       id: generateId('q'),
@@ -213,13 +266,22 @@ export function parseExamCsv(rawText) {
       correctIndex,
       note,
       explanation: explanation || note,
-      ...(passage ? { passage, blankNumber: parsedNum } : {}),
+      ...(hint ? { hint } : {}),
+      ...(hasPassage
+        ? {
+            kind: isCloze ? 'cloze' : 'reading',
+            passage: activePassage,
+            passageTitle: activePassageTitle,
+            passageId: activePassageId,
+            ...(isCloze ? { blankNumber: parsedNum } : {}),
+          }
+        : { kind: 'fill' }),
     });
   }
 
   const answerKeyCount = questions.filter((q) => Number.isInteger(q.correctIndex)).length;
   const notedCount = questions.filter((q) => Boolean(q.note)).length;
-  return { questions, answerKeyCount, notedCount };
+  return { questions, answerKeyCount, notedCount, passageCount: passageCounter };
 }
 
 function escapeCsvCell(value) {
@@ -231,38 +293,66 @@ function escapeCsvCell(value) {
 }
 
 /**
- * Exports any Blankly deck into the standard UTF-8-BOM CSV schema:
- *   ID,Question,Option_A,Option_B,Option_C,Option_D,Correct_Answer,Note
+ * Exports any Blankly deck into standard UTF-8-BOM CSV.
+ * Automatically includes Passage_Title & Passage columns if the deck contains passages.
  */
 export function exportDeckToCsv(deck) {
-  const header = ['ID', 'Question', 'Option_A', 'Option_B', 'Option_C', 'Option_D', 'Correct_Answer', 'Note'];
-  const lines = [header.join(',')];
+  const questions = deck.questions || [];
+  const hasPassages = questions.some((q) => Boolean((q.passage || '').trim()));
 
-  (deck.questions || []).forEach((q, idx) => {
+  const header = hasPassages
+    ? ['ID', 'Passage_Title', 'Passage', 'Question', 'Option_A', 'Option_B', 'Option_C', 'Option_D', 'Correct_Answer', 'Hint', 'Note']
+    : ['ID', 'Question', 'Option_A', 'Option_B', 'Option_C', 'Option_D', 'Correct_Answer', 'Note'];
+
+  const lines = [header.join(',')];
+  let prevPassage = null;
+
+  questions.forEach((q, idx) => {
     const idVal = q.sourceId || q.number || idx + 1;
     const answerLetter = Number.isInteger(q.correctIndex) ? OPTION_LETTERS[q.correctIndex] || '' : '';
     const noteVal = q.note || q.explanation || '';
 
-    const row = [
-      idVal,
-      q.sentence || '',
-      q.options?.[0] || '',
-      q.options?.[1] || '',
-      q.options?.[2] || '',
-      q.options?.[3] || '',
-      answerLetter,
-      noteVal,
-    ].map(escapeCsvCell);
+    if (hasPassages) {
+      const curPassage = (q.passage || '').trim();
+      // Only write full passage text on the first row of each passage to keep the CSV clean in Excel
+      const passageCell = curPassage && curPassage !== prevPassage ? curPassage : '';
+      const titleCell = passageCell ? q.passageTitle || '' : '';
+      prevPassage = curPassage;
 
-    lines.push(row.join(','));
+      const row = [
+        idVal,
+        titleCell,
+        passageCell,
+        q.sentence || '',
+        q.options?.[0] || '',
+        q.options?.[1] || '',
+        q.options?.[2] || '',
+        q.options?.[3] || '',
+        answerLetter,
+        q.hint || q.evidence || '',
+        noteVal,
+      ].map(escapeCsvCell);
+      lines.push(row.join(','));
+    } else {
+      const row = [
+        idVal,
+        q.sentence || '',
+        q.options?.[0] || '',
+        q.options?.[1] || '',
+        q.options?.[2] || '',
+        q.options?.[3] || '',
+        answerLetter,
+        noteVal,
+      ].map(escapeCsvCell);
+      lines.push(row.join(','));
+    }
   });
 
-  // Prefix with UTF-8 BOM so Microsoft Excel displays Vietnamese characters cleanly
   return '\uFEFF' + lines.join('\r\n');
 }
 
 /**
- * Creates a downloadable sample CSV matching the exact schema in the user's template.
+ * Sample Fill-in-the-blank CSV template.
  */
 export function createSampleCsvBlob() {
   const sampleDeck = {
@@ -286,21 +376,67 @@ export function createSampleCsvBlob() {
         sentence: 'Neither Sarah nor her friends ____ been to Japan before.',
         options: ['has', 'have', 'was', 'is'],
         correctIndex: 1,
-        note: 'Neither A nor B chia động từ theo chủ ngữ gần nhất (her friends -> số nhiều).',
+        note: 'Neither A nor B chia động từ theo chủ ngữ gần nhất.',
+      },
+    ],
+  };
+
+  return new Blob([exportDeckToCsv(sampleDeck)], { type: 'text/csv;charset=utf-8;' });
+}
+
+/**
+ * Sample Reading Comprehension CSV template (Passage_Title + Passage + Questions).
+ */
+export function createSampleReadingCsvBlob() {
+  const passage1 =
+    'More people around the world are choosing to cycle to work instead of driving cars. Cycling not only saves money on fuel and parking, but it also reduces air pollution in crowded cities.\n\nTo encourage this habit, many local governments have built dedicated bike lanes and installed free public bike racks near train stations. Health experts agree that even twenty minutes of cycling each morning can improve energy levels and lower stress throughout the workday.';
+
+  const sampleDeck = {
+    questions: [
+      {
+        sourceId: '1',
+        passageTitle: 'Passage 1: Cycling to Work',
+        passage: passage1,
+        sentence: 'What is the main topic of the passage?',
+        options: [
+          'The cost of buying modern bicycles',
+          'The benefits and growing popularity of cycling to work',
+          'How to repair a bicycle before riding',
+          'Why train stations are closing parking lots',
+        ],
+        correctIndex: 1,
+        hint: 'choosing to cycle to work instead of driving cars|saves money on fuel and parking, but it also reduces air pollution',
+        note: 'Cả hai đoạn đều tập trung vào lợi ích và sự phổ biến của việc đạp xe đi làm.',
       },
       {
-        sourceId: '94',
-        sentence: 'Please remember ____ all the windows before you leave the office.',
-        options: ['closing', 'close', 'closed', 'to close'],
-        correctIndex: 3,
-        note: 'Remember + to V: nhớ phải làm gì đó.',
+        sourceId: '2',
+        passageTitle: 'Passage 1: Cycling to Work',
+        passage: passage1,
+        sentence: 'What have local governments done to support cyclists?',
+        options: [
+          'Offered free bicycles to every resident',
+          'Banned all private cars from city centers',
+          'Built dedicated bike lanes and added free bike racks',
+          'Shortened the average workday by twenty minutes',
+        ],
+        correctIndex: 2,
+        hint: 'built dedicated bike lanes and installed free public bike racks near train stations',
+        note: 'Đoạn 2 nêu rõ: "built dedicated bike lanes and installed free public bike racks".',
       },
       {
-        sourceId: '95',
-        sentence: 'The conference has been put ____ until next month due to scheduling conflicts.',
-        options: ['off', 'on', 'up', 'away'],
-        correctIndex: 0,
-        note: 'Cụm động từ "put off" = postpone (trì hoãn).',
+        sourceId: '3',
+        passageTitle: 'Passage 1: Cycling to Work',
+        passage: passage1,
+        sentence: 'According to health experts, twenty minutes of morning cycling can ____.',
+        options: [
+          'replace the need for sleep',
+          'increase stress levels at the office',
+          'boost energy and reduce stress',
+          'cause knee injuries for beginners',
+        ],
+        correctIndex: 2,
+        hint: 'even twenty minutes of cycling each morning can improve energy levels and lower stress',
+        note: 'Câu cuối đoạn 2: "improve energy levels and lower stress".',
       },
     ],
   };

@@ -1,5 +1,11 @@
 [
   {
+    "id": "deck_text5_our_school_newspaper",
+    "title": "text5 our school newspaper",
+    "description": "1 đoạn văn đọc hiểu · 5 câu hỏi (ID 1–5).",
+    "file": "text5_our_school_newspaper.csv"
+  },
+  {
     "id": "deck_vocabulary",
     "title": "100 câu từ vựng B1",
     "description": "100 câu hỏi trắc nghiệm điền từ (ID 101–200).",

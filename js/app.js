@@ -10,11 +10,16 @@
 
 import {
   OPTION_LETTERS,
+  detectDeckType,
   escapeHtml,
   formatDuration,
   generateId,
+  groupPassages,
+  hasNumberedClozeBlanks,
   renderPassageWithBlanks,
+  renderReadingPassage,
   renderSentenceWithBlank,
+  resolveEvidenceSnippets,
 } from './utils.js';
 import {
   clearAttemptHistory,
@@ -34,7 +39,12 @@ import {
 } from './storage.js';
 import { createSamplePdfBlob } from './sampleData.js';
 import { extractTextFromFile, parseExamText, parseQuickAnswerKey } from './pdfParser.js';
-import { createSampleCsvBlob, exportDeckToCsv, parseExamCsv } from './csvParser.js';
+import {
+  createSampleCsvBlob,
+  createSampleReadingCsvBlob,
+  exportDeckToCsv,
+  parseExamCsv,
+} from './csvParser.js';
 import { QuizSession } from './quizEngine.js';
 
 const $ = (id) => document.getElementById(id);
@@ -48,13 +58,18 @@ const IS_ADMIN_ELIGIBLE =
 const state = {
   view: 'home', // 'home' | 'import' | 'quiz' | 'result'
   adminMode: IS_ADMIN_ELIGIBLE,
+  deckTypeFilter: 'all', // 'all' | 'fill' | 'reading'
   importDraft: null,
   importFilter: 'all', // 'all' | 'noted' | 'no-key'
   practiceModalDeckId: null,
   session: null,
   sessionScopeLabel: '',
   reviewFilter: 'all',
-  passageCollapsed: false,
+  passageState: 'normal', // 'normal' | 'expanded' | 'collapsed'
+  readingFontSize: 15.5,
+  lastRenderedPassageKey: null,
+  revealedHints: new Set(), // questionIds where learner toggled Hint ON
+  hiddenAutoHints: new Set(), // questionIds where learner explicitly turned auto-hint OFF after answering
   toastTimer: null,
 };
 
@@ -197,6 +212,10 @@ function switchView(viewName) {
   });
 
   $('navHomeBtn').classList.toggle('hidden', viewName === 'home');
+  const mainEl = document.querySelector('.main-container');
+  if (mainEl && viewName !== 'quiz') {
+    mainEl.classList.remove('wide-reading');
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -208,19 +227,52 @@ function renderHome() {
   renderProfileBadge();
   renderAdminChrome();
 
-  const decks = getDecks({ adminMode: state.adminMode });
+  const allDecks = getDecks({ adminMode: state.adminMode });
+  const hasFill = allDecks.some((d) => detectDeckType(d) === 'fill');
+  const hasReading = allDecks.some((d) => {
+    const t = detectDeckType(d);
+    return t === 'reading' || t === 'cloze';
+  });
+
+  // Show category filter tabs only when both Fill-in-blank and Reading decks exist
+  const filtersEl = $('deckTypeFilters');
+  if (hasFill && hasReading) {
+    filtersEl.classList.remove('hidden');
+    $('deckFilterAllBtn').classList.toggle('active', state.deckTypeFilter === 'all');
+    $('deckFilterFillBtn').classList.toggle('active', state.deckTypeFilter === 'fill');
+    $('deckFilterReadingBtn').classList.toggle('active', state.deckTypeFilter === 'reading');
+  } else {
+    filtersEl.classList.add('hidden');
+    state.deckTypeFilter = 'all';
+  }
+
+  const decks = allDecks.filter((deck) => {
+    if (state.deckTypeFilter === 'all') return true;
+    const t = detectDeckType(deck);
+    if (state.deckTypeFilter === 'reading') return t === 'reading' || t === 'cloze';
+    return t === 'fill';
+  });
+
   $('deckCountBadge').textContent = `${decks.length} bộ đề`;
   const listEl = $('deckList');
 
   if (decks.length === 0) {
-    listEl.innerHTML = `<div class="empty-state">Chưa có bộ đề nào được xuất bản.</div>`;
+    listEl.innerHTML = `<div class="empty-state">Chưa có bộ đề nào trong mục này.</div>`;
   } else {
     listEl.innerHTML = decks
       .map((deck) => {
         const qCount = deck.questions?.length || 0;
         const best = deck.stats?.bestPercent;
         const attempts = deck.stats?.attempts || 0;
-        const isCloze = deck.questions?.some((q) => q.passage);
+        const deckType = detectDeckType(deck);
+        const passages = deckType === 'reading' || deckType === 'cloze' ? groupPassages(deck.questions || []) : [];
+
+        const typeBadge =
+          deckType === 'reading'
+            ? `<span class="chip chip-accent">Đọc hiểu${passages.length > 1 ? ` · ${passages.length} đoạn` : ''}</span>`
+            : deckType === 'cloze'
+              ? `<span class="chip chip-accent">Đoạn văn Cloze</span>`
+              : `<span class="chip">Điền từ</span>`;
 
         const adminActions = state.adminMode
           ? `
@@ -245,13 +297,13 @@ function renderHome() {
             <div class="deck-card-top">
               <div>
                 <h3 class="deck-title">${escapeHtml(deck.title)}</h3>
-                <p class="deck-desc">${escapeHtml(deck.description || `${qCount} câu hỏi điền từ trắc nghiệm`)}</p>
+                <p class="deck-desc">${escapeHtml(deck.description || `${qCount} câu hỏi trắc nghiệm`)}</p>
               </div>
             </div>
 
             <div class="deck-badges">
+              ${typeBadge}
               <span class="chip">${qCount} câu</span>
-              ${isCloze ? `<span class="chip chip-accent">Đoạn văn Cloze</span>` : ''}
               ${best !== null && best !== undefined ? `<span class="chip chip-green">Cao nhất: ${best}%</span>` : ''}
               ${state.adminMode && deck.source ? `<span class="chip">${escapeHtml(deck.source)}</span>` : ''}
             </div>
@@ -386,34 +438,48 @@ async function handleFileUpload(file) {
 function openPracticeModal(deck) {
   state.practiceModalDeckId = deck.id;
   const total = deck.questions.length;
+  const deckType = detectDeckType(deck);
+  const passages = deckType === 'reading' || deckType === 'cloze' ? groupPassages(deck.questions) : [];
+
   $('practiceModalTitle').textContent = deck.title;
-  $('practiceModalSubtitle').textContent = `Bộ đề có ${total} câu hỏi. Bạn có thể làm trọn bộ hoặc chia thành từng chặng ngắn để học hiệu quả hơn.`;
-
   const scopeSelect = $('practiceScopeSelect');
-  const options = [`<option value="all">Toàn bộ (${total} câu)</option>`];
+  const options = [];
 
-  for (let start = 0; start < total; start += CHUNK_SIZE) {
-    const end = Math.min(total, start + CHUNK_SIZE);
-    const firstQ = deck.questions[start];
-    const lastQ = deck.questions[end - 1];
-    const idRange =
-      firstQ?.sourceId && lastQ?.sourceId && (firstQ.sourceId !== String(start + 1) || lastQ.sourceId !== String(end))
-        ? ` · ID ${firstQ.sourceId}–${lastQ.sourceId}`
-        : '';
-    options.push(
-      `<option value="chunk:${start}:${end}">Chặng ${Math.floor(start / CHUNK_SIZE) + 1}: Câu ${start + 1}–${end}${idRange}</option>`
-    );
+  if (passages.length >= 2) {
+    $('practiceModalSubtitle').textContent = `Bộ đề đọc hiểu gồm ${passages.length} đoạn văn (${total} câu). Bạn có thể làm từng đoạn văn riêng hoặc làm trọn bộ.`;
+    options.push(`<option value="all">Toàn bộ (${passages.length} đoạn văn · ${total} câu)</option>`);
+    passages.forEach((p, idx) => {
+      options.push(`<option value="passage:${idx}">${escapeHtml(p.title)} (${p.questions.length} câu)</option>`);
+    });
+    scopeSelect.innerHTML = options.join('');
+    scopeSelect.value = 'all';
+    $('practiceShuffleCheck').closest('.checkbox-row').classList.add('hidden');
+  } else {
+    $('practiceModalSubtitle').textContent = `Bộ đề có ${total} câu hỏi. Bạn có thể làm trọn bộ hoặc chia thành từng chặng ngắn để học hiệu quả hơn.`;
+    options.push(`<option value="all">Toàn bộ (${total} câu)</option>`);
+    for (let start = 0; start < total; start += CHUNK_SIZE) {
+      const end = Math.min(total, start + CHUNK_SIZE);
+      const firstQ = deck.questions[start];
+      const lastQ = deck.questions[end - 1];
+      const idRange =
+        firstQ?.sourceId && lastQ?.sourceId && (firstQ.sourceId !== String(start + 1) || lastQ.sourceId !== String(end))
+          ? ` · ID ${firstQ.sourceId}–${lastQ.sourceId}`
+          : '';
+      options.push(
+        `<option value="chunk:${start}:${end}">Chặng ${Math.floor(start / CHUNK_SIZE) + 1}: Câu ${start + 1}–${end}${idRange}</option>`
+      );
+    }
+    if (total > 15) options.push(`<option value="random:15">Ngẫu nhiên 15 câu</option>`);
+    if (total > 20) options.push(`<option value="random:20">Ngẫu nhiên 20 câu</option>`);
+    if (total > 30) options.push(`<option value="random:30">Ngẫu nhiên 30 câu</option>`);
+
+    scopeSelect.innerHTML = options.join('');
+    scopeSelect.value = total > 30 ? `chunk:0:${Math.min(total, CHUNK_SIZE)}` : 'all';
+    $('practiceShuffleCheck').closest('.checkbox-row').classList.remove('hidden');
   }
 
-  if (total > 15) options.push(`<option value="random:15">Ngẫu nhiên 15 câu</option>`);
-  if (total > 20) options.push(`<option value="random:20">Ngẫu nhiên 20 câu</option>`);
-  if (total > 30) options.push(`<option value="random:30">Ngẫu nhiên 30 câu</option>`);
-
-  scopeSelect.innerHTML = options.join('');
-  scopeSelect.value = total > 30 ? `chunk:0:${Math.min(total, CHUNK_SIZE)}` : 'all';
   $('practiceModeSelect').value = 'instant';
   $('practiceShuffleCheck').checked = false;
-
   $('practiceModal').classList.remove('hidden');
 }
 
@@ -541,7 +607,7 @@ function renderImportPreview() {
         <div class="preview-item ${hasNote ? 'has-note' : ''}" data-qidx="${qIdx}">
           <div class="preview-item-header">
             <span class="preview-item-title">
-              Câu ${qIdx + 1}${sourceLabel} ${q.passage ? '· Đoạn văn Cloze' : ''}
+              Câu ${qIdx + 1}${sourceLabel} ${q.passage ? `· ${escapeHtml(q.passageTitle || 'Đọc hiểu')}` : ''}
               ${hasNote ? `<span class="note-pill">Ghi chú</span>` : ''}
             </span>
             <button type="button" class="text-btn" data-action="remove-question" data-qidx="${qIdx}">
@@ -559,6 +625,18 @@ function renderImportPreview() {
           <div class="preview-options-grid">
             ${optionsHtml}
           </div>
+          ${
+            q.passage
+              ? `<input
+                  type="text"
+                  class="preview-note-input"
+                  value="${escapeHtml(q.hint || q.evidence || '')}"
+                  data-field="hint"
+                  data-qidx="${qIdx}"
+                  placeholder="Gợi ý dẫn chứng tô đậm trên đoạn văn (trích nguyên văn từ bài đọc, tùy chọn)"
+                />`
+              : ''
+          }
           <input
             type="text"
             class="preview-note-input"
@@ -586,6 +664,7 @@ function buildDeckFromDraft() {
       options: q.options.map((o) => (o || '').trim()),
       note: (q.note || '').trim(),
       explanation: (q.explanation || q.note || '').trim(),
+      ...(q.hint ? { hint: q.hint.trim() } : {}),
     }))
     .filter((q) => q.sentence && q.options.some(Boolean));
 
@@ -626,9 +705,47 @@ function startQuiz(deck, { mode = 'instant', subsetQuestions = null, scopeLabel 
 
   state.session = new QuizSession(deck, { mode, subsetQuestions });
   state.sessionScopeLabel = scopeLabel || `${state.session.total} câu`;
-  state.passageCollapsed = false;
+  state.passageState = 'normal';
+  state.lastRenderedPassageKey = null;
+  state.revealedHints = new Set();
+  state.hiddenAutoHints = new Set();
   switchView('quiz');
   renderQuiz();
+}
+
+function isHintShowingForQuestion(q, showFeedback) {
+  if (!q) return false;
+  if (state.revealedHints.has(q.id)) return true;
+  if (showFeedback && !state.hiddenAutoHints.has(q.id)) return true;
+  return false;
+}
+
+function scrollPassageToHighlight() {
+  const bodyEl = $('passageBody');
+  const mark = bodyEl.querySelector('mark.evidence-highlight');
+  if (!mark) return;
+
+  const markRect = mark.getBoundingClientRect();
+  const bodyRect = bodyEl.getBoundingClientRect();
+  const relativeTop = markRect.top - bodyRect.top + bodyEl.scrollTop;
+  const targetScroll = Math.max(0, relativeTop - bodyEl.clientHeight * 0.35);
+  bodyEl.scrollTo({ top: targetScroll, behavior: 'smooth' });
+}
+
+function applyPassageVisualState() {
+  const body = $('passageBody');
+  const toggleBtn = $('togglePassageBtn');
+  body.style.setProperty('--reading-font-size', `${state.readingFontSize}px`);
+  body.classList.toggle('expanded', state.passageState === 'expanded');
+  body.classList.toggle('collapsed', state.passageState === 'collapsed');
+
+  if (state.passageState === 'collapsed') {
+    toggleBtn.textContent = 'Hiện đoạn văn';
+  } else if (state.passageState === 'expanded') {
+    toggleBtn.textContent = 'Thu gọn';
+  } else {
+    toggleBtn.textContent = 'Mở toàn văn';
+  }
 }
 
 function renderQuiz() {
@@ -663,29 +780,87 @@ function renderQuiz() {
     }
   }
 
-  const passageCard = $('passageCard');
-  if (q.passage) {
-    passageCard.classList.remove('hidden');
-    const blankValues = {};
-    for (const item of session.questions) {
-      if (!item.blankNumber) continue;
-      const itemStatus = session.getQuestionStatus(item);
-      if (itemStatus.answered) {
-        const chosenText = item.options[itemStatus.selected];
-        let cls = '';
-        if (session.mode === 'instant' && itemStatus.hasKey) {
-          cls = itemStatus.isCorrect ? 'is-correct' : 'is-wrong';
-        }
-        blankValues[item.blankNumber] = { text: chosenText, stateClass: cls };
-      }
-    }
-    $('passageBody').innerHTML = renderPassageWithBlanks(q.passage, q.blankNumber, blankValues);
-    $('passageBody').classList.toggle('collapsed', state.passageCollapsed);
-    $('togglePassageBtn').textContent = state.passageCollapsed ? 'Mở rộng' : 'Thu gọn';
+  // Reading Comprehension OR Cloze Passage Pane
+  const hasPassage = Boolean((q.passage || '').trim());
+  const isCloze = hasPassage && (q.kind === 'cloze' || hasNumberedClozeBlanks(q.passage));
+  const isReading = hasPassage && !isCloze;
+  const hintActive = isReading && isHintShowingForQuestion(q, showFeedback);
+
+  const hintBtn = $('toggleHintBtn');
+  if (isReading) {
+    hintBtn.classList.remove('hidden');
+    hintBtn.classList.toggle('active', hintActive);
+    $('toggleHintText').textContent = hintActive ? 'Đang tô đậm gợi ý' : 'Gợi ý đoạn văn';
   } else {
-    passageCard.classList.add('hidden');
+    hintBtn.classList.add('hidden');
   }
 
+  const workspaceEl = $('quizWorkspace');
+  const mainEl = document.querySelector('.main-container');
+  const passageCard = $('passageCard');
+
+  workspaceEl.classList.toggle('has-passage', hasPassage);
+  if (mainEl) mainEl.classList.toggle('wide-reading', hasPassage);
+
+  if (hasPassage) {
+    passageCard.classList.remove('hidden');
+    const passageGroups = groupPassages(session.questions);
+    const currentKey = q.passageId || `${q.passageTitle || ''}::${q.passage.slice(0, 120)}`;
+    const groupIdx = passageGroups.findIndex((g) => g.key === currentKey);
+    const switchedPassage = state.lastRenderedPassageKey !== currentKey;
+
+    $('passageBadge').textContent = isCloze
+      ? 'Đoạn văn Cloze'
+      : passageGroups.length > 1 && groupIdx >= 0
+        ? `Đoạn văn ${groupIdx + 1} / ${passageGroups.length}`
+        : 'Đoạn văn đọc hiểu';
+
+    const titleEl = $('passageTitle');
+    if (q.passageTitle && q.passageTitle !== 'Đoạn văn đọc hiểu' && q.passageTitle !== 'Đoạn văn Cloze') {
+      titleEl.textContent = q.passageTitle;
+      titleEl.classList.remove('hidden');
+    } else {
+      titleEl.classList.add('hidden');
+    }
+
+    const bodyEl = $('passageBody');
+    if (isCloze) {
+      const blankValues = {};
+      for (const item of session.questions) {
+        if (!item.blankNumber) continue;
+        const itemStatus = session.getQuestionStatus(item);
+        if (itemStatus.answered) {
+          const chosenText = item.options[itemStatus.selected];
+          let cls = '';
+          if (session.mode === 'instant' && itemStatus.hasKey) {
+            cls = itemStatus.isCorrect ? 'is-correct' : 'is-wrong';
+          }
+          blankValues[item.blankNumber] = { text: chosenText, stateClass: cls };
+        }
+      }
+      bodyEl.innerHTML = renderPassageWithBlanks(q.passage, q.blankNumber, blankValues);
+    } else {
+      const prevScroll = bodyEl.scrollTop;
+      const snippets = hintActive ? resolveEvidenceSnippets(q) : [];
+      bodyEl.innerHTML = renderReadingPassage(q.passage, snippets);
+      if (switchedPassage) {
+        bodyEl.scrollTop = 0;
+      } else {
+        bodyEl.scrollTop = prevScroll;
+      }
+    }
+
+    state.lastRenderedPassageKey = currentKey;
+    applyPassageVisualState();
+    if (hintActive) {
+      requestAnimationFrame(scrollPassageToHighlight);
+    }
+  } else {
+    passageCard.classList.add('hidden');
+    state.lastRenderedPassageKey = null;
+  }
+
+  // Question Sentence / Blank Slot
   let blankStateClass = '';
   const blankSelectedText = status.answered ? q.options[status.selected] : null;
   if (showFeedback && status.hasKey) {
@@ -696,8 +871,13 @@ function renderQuiz() {
     stateClass: blankStateClass,
   });
 
+  // Use single-column options when options are long (common in Reading Comprehension)
+  const hasLongOptions = hasPassage && q.options.some((o) => (o || '').length > 26);
+  const optionsGrid = $('optionsGrid');
+  optionsGrid.classList.toggle('single-col', hasLongOptions);
+
   const isLocked = session.mode === 'instant' && status.answered && status.hasKey;
-  $('optionsGrid').innerHTML = q.options
+  optionsGrid.innerHTML = q.options
     .map((opt, optIdx) => {
       const letter = OPTION_LETTERS[optIdx] || String(optIdx + 1);
       const classes = ['option-btn'];
@@ -1108,13 +1288,34 @@ function bindEvents() {
   });
 
   $('downloadSampleCsvBtn').addEventListener('click', () => {
-    triggerDownload(createSampleCsvBlob(), 'English_B1_Sample_Template.csv');
-    showToast('Đã tải file CSV mẫu!');
+    triggerDownload(createSampleCsvBlob(), 'English_B1_Fill_Blank_Template.csv');
+    showToast('Đã tải file CSV Điền từ mẫu!');
+  });
+
+  $('downloadSampleReadingCsvBtn').addEventListener('click', () => {
+    triggerDownload(createSampleReadingCsvBlob(), 'English_B1_Reading_Template.csv');
+    showToast('Đã tải file CSV Đọc hiểu mẫu!');
   });
 
   $('downloadSamplePdfBtn').addEventListener('click', () => {
     triggerDownload(createSamplePdfBlob(), 'English_B1_Fill_In_The_Blanks_Sample.pdf');
     showToast('Đã tải file PDF mẫu!');
+  });
+
+  // Home Deck Type Filter Tabs
+  $('deckFilterAllBtn').addEventListener('click', () => {
+    state.deckTypeFilter = 'all';
+    renderHome();
+  });
+
+  $('deckFilterFillBtn').addEventListener('click', () => {
+    state.deckTypeFilter = 'fill';
+    renderHome();
+  });
+
+  $('deckFilterReadingBtn').addEventListener('click', () => {
+    state.deckTypeFilter = 'reading';
+    renderHome();
   });
 
   // Deck list actions
@@ -1126,7 +1327,8 @@ function bindEvents() {
     if (!deck) return;
 
     if (action === 'start') {
-      if (deck.questions.length > LARGE_DECK_THRESHOLD) {
+      const passages = groupPassages(deck.questions || []);
+      if (deck.questions.length > LARGE_DECK_THRESHOLD || passages.length >= 2) {
         openPracticeModal(deck);
       } else {
         startQuiz(deck, { mode: 'instant', scopeLabel: `Toàn bộ (${deck.questions.length} câu)` });
@@ -1170,7 +1372,13 @@ function bindEvents() {
     const shouldShuffle = $('practiceShuffleCheck').checked;
 
     let subset = [...deck.questions];
-    if (scope.startsWith('chunk:')) {
+    if (scope.startsWith('passage:')) {
+      const pIdx = Number(scope.split(':')[1]);
+      const passages = groupPassages(deck.questions);
+      if (passages[pIdx]) {
+        subset = [...passages[pIdx].questions];
+      }
+    } else if (scope.startsWith('chunk:')) {
       const [, startStr, endStr] = scope.split(':');
       subset = subset.slice(Number(startStr), Number(endStr));
     } else if (scope.startsWith('random:')) {
@@ -1178,7 +1386,7 @@ function bindEvents() {
       subset = shuffleArray(subset).slice(0, count);
     }
 
-    if (shouldShuffle && !scope.startsWith('random:')) {
+    if (shouldShuffle && !scope.startsWith('random:') && !scope.startsWith('passage:')) {
       subset = shuffleArray(subset);
     }
 
@@ -1308,6 +1516,8 @@ function bindEvents() {
     } else if (input.dataset.field === 'option') {
       const optIdx = Number(input.dataset.optidx);
       q.options[optIdx] = input.value;
+    } else if (input.dataset.field === 'hint') {
+      q.hint = input.value;
     } else if (input.dataset.field === 'note') {
       q.note = input.value;
       q.explanation = input.value;
@@ -1346,10 +1556,47 @@ function bindEvents() {
     handleOptionPick(Number(btn.dataset.optIndex));
   });
 
+  $('toggleHintBtn').addEventListener('click', () => {
+    const session = state.session;
+    if (!session) return;
+    const q = session.currentQuestion;
+    const status = session.getQuestionStatus(q);
+    const showFeedback = session.mode === 'instant' && status.answered;
+    const currentlyShowing = isHintShowingForQuestion(q, showFeedback);
+
+    if (currentlyShowing) {
+      state.revealedHints.delete(q.id);
+      if (showFeedback) state.hiddenAutoHints.add(q.id);
+    } else {
+      state.revealedHints.add(q.id);
+      state.hiddenAutoHints.delete(q.id);
+      if (state.passageState === 'collapsed') {
+        state.passageState = 'normal';
+      }
+    }
+    renderQuiz();
+  });
+
   $('togglePassageBtn').addEventListener('click', () => {
-    state.passageCollapsed = !state.passageCollapsed;
-    $('passageBody').classList.toggle('collapsed', state.passageCollapsed);
-    $('togglePassageBtn').textContent = state.passageCollapsed ? 'Mở rộng' : 'Thu gọn';
+    // Cycle: normal -> expanded -> collapsed -> normal
+    if (state.passageState === 'normal') {
+      state.passageState = 'expanded';
+    } else if (state.passageState === 'expanded') {
+      state.passageState = 'collapsed';
+    } else {
+      state.passageState = 'normal';
+    }
+    applyPassageVisualState();
+  });
+
+  $('passageFontDecBtn').addEventListener('click', () => {
+    state.readingFontSize = Math.max(13, state.readingFontSize - 1);
+    applyPassageVisualState();
+  });
+
+  $('passageFontIncBtn').addEventListener('click', () => {
+    state.readingFontSize = Math.min(20, state.readingFontSize + 1);
+    applyPassageVisualState();
   });
 
   $('quizModeBadge').addEventListener('click', () => {
@@ -1455,6 +1702,9 @@ function bindEvents() {
     } else if (numIdx >= 0) {
       e.preventDefault();
       handleOptionPick(numIdx);
+    } else if (key === 'H' && !$('toggleHintBtn').classList.contains('hidden')) {
+      e.preventDefault();
+      $('toggleHintBtn').click();
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
       if (state.session.next()) renderQuiz();

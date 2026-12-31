@@ -5,7 +5,8 @@
  * - Stores per-profile attempt history and per-deck best stats
  */
 
-import { BUILTIN_DECKS } from './sampleData.js';
+import { BUILTIN_DECKS, BUILTIN_READING_DECK } from './sampleData.js';
+import { detectDeckType } from './utils.js';
 
 const DECKS_KEY = 'blankly_decks_v1';
 const THEME_KEY = 'blankly_theme_v1';
@@ -152,27 +153,39 @@ function writeLocalDecks(decks) {
 
 /**
  * Returns decks visible in the current mode:
- * - Learner mode: published shared decks from data/decks.json (falls back to built-in samples if none published yet)
- * - Admin mode: published shared decks + local drafts/imports + built-in samples
+ * - Learner mode: published shared decks from data/decks.json.
+ *   If no reading deck has been published yet, includes the built-in B1 Reading sample
+ *   so learners can try Reading Comprehension right away (auto-hides once a real Reading CSV is published).
+ * - Admin mode: published shared decks + local drafts/imports + samples when empty.
  */
 export function getDecks({ adminMode = false } = {}) {
   const localDecks = readLocalDecks();
   const hasPublished = publishedSharedDecks.length > 0;
+  const hasPublishedReading = publishedSharedDecks.some((d) => detectDeckType(d) === 'reading');
 
   let combined = [];
   if (adminMode) {
     const byId = new Map();
     for (const d of publishedSharedDecks) byId.set(d.id, d);
     for (const d of localDecks) byId.set(d.id, d);
+    if (!hasPublishedReading && !localDecks.some((d) => detectDeckType(d) === 'reading')) {
+      byId.set(BUILTIN_READING_DECK.id, structuredClone(BUILTIN_READING_DECK));
+    }
     if (!hasPublished && localDecks.length === 0) {
-      for (const d of BUILTIN_DECKS) byId.set(d.id, d);
+      for (const d of BUILTIN_DECKS) byId.set(d.id, structuredClone(d));
     }
     combined = Array.from(byId.values());
   } else {
-    combined = hasPublished ? [...publishedSharedDecks] : structuredClone(BUILTIN_DECKS);
+    if (hasPublished) {
+      combined = [...publishedSharedDecks];
+      if (!hasPublishedReading) {
+        combined.push(structuredClone(BUILTIN_READING_DECK));
+      }
+    } else {
+      combined = [structuredClone(BUILTIN_READING_DECK), ...structuredClone(BUILTIN_DECKS)];
+    }
   }
 
-  // Attach active profile's stats dynamically
   return combined.map((deck) => ({
     ...deck,
     stats: getDeckStatsForProfile(deck.id),
