@@ -1,5 +1,11 @@
 [
   {
+    "id": "deck_b1_reading_passages",
+    "title": "B1 Reading Passages — Đọc hiểu đoạn văn (4 đoạn · 20 câu)",
+    "description": "4 đoạn văn đọc hiểu B1 (Mandy Jones, Ana Ronson, Coasteering, Great Ocean Road) · 20 câu có đáp án & giải thích.",
+    "file": "b1_reading_passages.csv"
+  },
+  {
     "id": "deck_b1_signs_40",
     "title": "B1 Signs — Đọc hiểu biển báo (40 câu)",
     "description": "40 câu đọc hiểu biển báo HUTECH có hình ảnh minh họa (ID 1–40).",

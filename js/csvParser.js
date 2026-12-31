@@ -196,7 +196,11 @@ export function parseExamCsv(rawText) {
   for (let r = 1; r < rows.length; r++) {
     const cells = rows[r];
     const sentence = (cells[colQuestion] || '').trim();
-    const rawPassageCell = colPassage >= 0 ? (cells[colPassage] || '').trim() : '';
+    // Skip repeated header rows when multiple CSV blocks are pasted/concatenated together
+    if (normalizeHeader(sentence) === 'question' && normalizeHeader(cells[colA]) === 'option_a') {
+      continue;
+    }
+    const rawPassageCell = colPassage >= 0 ? (cells[colPassage] || '').trim().replace(/^\[Summary\]\s*/i, '') : '';
     const rawTitleCell = colPassageTitle >= 0 ? (cells[colPassageTitle] || '').trim() : '';
     const rawPassageIdCell = colPassageId >= 0 ? (cells[colPassageId] || '').trim() : '';
     const rawImageCell = colImage >= 0 ? (cells[colImage] || '').trim() : '';
