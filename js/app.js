@@ -109,7 +109,7 @@ function applyTheme(theme) {
   $('iconSun').classList.toggle('hidden', theme !== 'dark');
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute('content', theme === 'dark' ? '#121210' : '#faf9f6');
+    metaTheme.setAttribute('content', theme === 'dark' ? '#0d0f23' : '#eef2ff');
   }
   setSavedTheme(theme);
 }

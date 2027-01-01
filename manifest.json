@@ -4,8 +4,8 @@
   "description": "Ứng dụng web tối giản giúp học và luyện tập Tiếng Anh dạng điền vào chỗ trống từ file CSV & PDF.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#faf9f6",
-  "theme_color": "#faf9f6",
+  "background_color": "#eef2ff",
+  "theme_color": "#eef2ff",
   "icons": [
     {
       "src": "assets/icon.svg",

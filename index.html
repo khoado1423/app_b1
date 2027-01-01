@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Blankly — Luyện tập điền từ Tiếng Anh</title>
   <meta name="description" content="Ứng dụng web tối giản giúp học và luyện tập Tiếng Anh dạng chọn đáp án điền vào chỗ trống từ file đề CSV và PDF." />
-  <meta name="theme-color" content="#faf9f6" />
+  <meta name="theme-color" content="#eef2ff" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Blankly" />
@@ -14,8 +14,8 @@
   <link rel="apple-touch-icon" href="assets/icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css?v=202701" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -85,6 +85,13 @@
       <!-- VIEW 1: HOME & LIBRARY -->
       <section id="viewHome" class="view">
         <div class="hero">
+          <div class="hero-badge">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+            </svg>
+            <span>B1 English Practice Studio</span>
+          </div>
           <h1 class="hero-title">Luyện tập điền từ Tiếng Anh</h1>
           <p id="heroSubtitle" class="hero-subtitle">
             Chọn một bộ đề bên dưới để bắt đầu làm bài ngay. Điểm số và lịch sử các lần luyện tập được lưu tự động trên thiết bị của bạn.
@@ -299,7 +306,11 @@
                 <span id="questionNumberLabel" class="question-badge">Câu 1</span>
                 <div class="question-top-actions">
                   <button id="toggleHintBtn" class="hint-toggle-btn hidden" type="button" title="Tô đậm dẫn chứng gợi ý trên đoạn văn (Phím H)">
-                    <span aria-hidden="true">💡</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"></path>
+                      <path d="M9 18h6"></path>
+                      <path d="M10 22h4"></path>
+                    </svg>
                     <span id="toggleHintText">Gợi ý đoạn văn</span>
                   </button>
                   <span id="questionStatusTag" class="status-tag hidden"></span>
@@ -477,7 +488,14 @@
 
           <!-- Contextual Hint Toolbar (+2, +5, +7, To Period) -->
           <div class="email-hint-bar">
-            <span class="email-hint-label">💡 Gợi ý tiếp theo:</span>
+            <span class="email-hint-label">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"></path>
+                <path d="M9 18h6"></path>
+                <path d="M10 22h4"></path>
+              </svg>
+              <span>Gợi ý tiếp theo:</span>
+            </span>
             <div class="email-hint-buttons">
               <button type="button" class="hint-chip-btn" data-email-hint="2">+2 từ</button>
               <button type="button" class="hint-chip-btn" data-email-hint="5">+5 từ</button>
